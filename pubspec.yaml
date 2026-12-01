@@ -18,6 +18,7 @@ dependencies:
   path_provider: any
   share_plus: any
   intl: any
+  pdfrx: any
 
 dev_dependencies:
   flutter_test:
