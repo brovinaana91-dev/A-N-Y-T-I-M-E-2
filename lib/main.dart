@@ -28,27 +28,27 @@ class LuxuryThemeData {
 
   const LuxuryThemeData(this.base, this.accent);
 
-  Color get bg => base == BaseMode.alabaster ? const Color(0xFFF7F3EE) : const Color(0xFF120F0E);
-  Color get surface => base == BaseMode.alabaster ? const Color(0xFFEFE9E1) : const Color(0xFF1B1715);
-  Color get text => base == BaseMode.alabaster ? const Color(0xFF120F0E) : const Color(0xFFF7F3EE);
-  Color get muted => base == BaseMode.alabaster ? const Color(0xFF7A726B) : const Color(0xFF9E958E);
+  Color get bg => base == BaseMode.alabaster ? const Color(0xFFF5F0E8) : const Color(0xFF241A18);
+  Color get surface => base == BaseMode.alabaster ? const Color(0xFFEBE3D8) : const Color(0xFF1B1715);
+  Color get text => base == BaseMode.alabaster ? const Color(0xFF241A18) : const Color(0xFFF5F0E8);
+  Color get muted => base == BaseMode.alabaster ? const Color(0xFF81766D) : const Color(0xFF9E958E);
   Color get border => base == BaseMode.alabaster
-      ? const Color(0xFF120F0E).withValues(alpha: 0.22)
-      : const Color(0xFFF7F3EE).withValues(alpha: 0.22);
+      ? const Color(0xFF241A18).withValues(alpha: 0.13)
+      : const Color(0xFFF5F0E8).withValues(alpha: 0.13);
 
   Color get accentColor {
     switch (accent) {
       case AccentColorType.champagne:
         return const Color(0xFFC9A978);
       case AccentColorType.bordeaux:
-        return const Color(0xFF721827);
+        return const Color(0xFF702334);
       case AccentColorType.chocolate:
-        return const Color(0xFF4A2E22);
+        return const Color(0xFF50372D);
     }
   }
 
   Color get accentForeground =>
-      accent == AccentColorType.champagne ? const Color(0xFF120F0E) : const Color(0xFFF7F3EE);
+      accent == AccentColorType.champagne ? const Color(0xFF241A18) : const Color(0xFFF5F0E8);
 
   String label(String lang) {
     final b = base == BaseMode.alabaster ? 'Alabaster' : 'Noir';
@@ -485,10 +485,31 @@ class _AnytimeAppState extends State<AnytimeApp> {
           debugShowCheckedModeBanner: false,
           title: 'ANYTIME',
           theme: ThemeData(
+            useMaterial3: true,
             scaffoldBackgroundColor: t.bg,
             colorScheme: ColorScheme.fromSeed(
               seedColor: t.accentColor,
               brightness: t.base == BaseMode.noir ? Brightness.dark : Brightness.light,
+              surface: t.bg,
+            ),
+            textSelectionTheme: TextSelectionThemeData(
+              cursorColor: t.accentColor,
+              selectionColor: t.accentColor.withValues(alpha: 0.22),
+              selectionHandleColor: t.accentColor,
+            ),
+            snackBarTheme: SnackBarThemeData(
+              backgroundColor: t.text,
+              contentTextStyle: TextStyle(color: t.bg, fontSize: 13),
+              behavior: SnackBarBehavior.floating,
+              shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+            ),
+            dividerTheme: DividerThemeData(color: t.border, thickness: 0.7, space: 1),
+            appBarTheme: AppBarTheme(
+              backgroundColor: t.bg,
+              foregroundColor: t.text,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              titleTextStyle: TextStyle(fontFamily: 'Georgia', fontSize: 22, color: t.text),
             ),
           ),
           home: MainShell(state: appState),
@@ -530,29 +551,41 @@ class _MainShellState extends State<MainShell> {
     return Scaffold(
       backgroundColor: t.bg,
       appBar: AppBar(
+        toolbarHeight: 76,
         backgroundColor: t.bg,
         elevation: 0,
         scrolledUnderElevation: 0,
+        automaticallyImplyLeading: false,
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(0.8),
           child: Container(height: 0.8, color: t.border),
         ),
+        titleSpacing: 22,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              'ANYTIME • ANYA’S EDITION',
-              style: TextStyle(fontSize: 9, letterSpacing: 2.2, color: t.muted),
+            Row(
+              children: [
+                Container(width: 17, height: 1, color: t.accentColor),
+                const SizedBox(width: 7),
+                Text(
+                  'ANYTIME  /  AN EDITORIAL PLANNER',
+                  style: TextStyle(fontSize: 8, letterSpacing: 1.65, color: t.muted, fontWeight: FontWeight.w600),
+                ),
+              ],
             ),
+            const SizedBox(height: 5),
             Text(
               titles[_index],
-              style: TextStyle(fontFamily: 'Georgia', fontSize: 20, color: t.text),
+              style: TextStyle(fontFamily: 'Georgia', fontSize: 25, height: 1.0, color: t.text),
             ),
           ],
         ),
         actions: [
           IconButton(
-            icon: Icon(Icons.settings_outlined, color: t.text, size: 22),
+            tooltip: AppStrings.t(s.lang, 'settings'),
+            icon: Icon(Icons.tune_rounded, color: t.text, size: 21),
             onPressed: () {
               s.buzz();
               Navigator.push(
@@ -561,44 +594,73 @@ class _MainShellState extends State<MainShell> {
               );
             },
           ),
+          const SizedBox(width: 8),
         ],
       ),
       body: pages[_index],
       bottomNavigationBar: Container(
-        height: 62,
+        padding: const EdgeInsets.only(top: 7, bottom: 5),
         decoration: BoxDecoration(
           color: t.bg,
           border: Border(top: BorderSide(color: t.border, width: 0.8)),
         ),
-        child: Row(
-          children: [
-            _navIcon(0, Icons.menu_book_outlined, t, s),
-            _navIcon(1, Icons.school_outlined, t, s),
-            _navIcon(2, Icons.auto_awesome_outlined, t, s),
-            _navIcon(3, Icons.check_box_outlined, t, s),
-            _navIcon(4, Icons.calendar_today_outlined, t, s),
-          ],
+        child: SafeArea(
+          top: false,
+          child: Row(
+            children: [
+              _navIcon(0, Icons.menu_book_outlined, titles[0], t, s),
+              _navIcon(1, Icons.school_outlined, titles[1], t, s),
+              _navIcon(2, Icons.circle_outlined, titles[2], t, s),
+              _navIcon(3, Icons.checklist_rounded, titles[3], t, s),
+              _navIcon(4, Icons.calendar_month_outlined, titles[4], t, s),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _navIcon(int idx, IconData icon, LuxuryThemeData t, AppState s) {
+  Widget _navIcon(int idx, IconData icon, String label, LuxuryThemeData t, AppState s) {
     final active = _index == idx;
     return Expanded(
-      child: InkWell(
-        onTap: () {
-          s.buzz();
-          setState(() => _index = idx);
-        },
-        child: Container(
-          decoration: BoxDecoration(
-            border: active
-                ? Border(top: BorderSide(color: t.accentColor, width: 2))
-                : null,
-          ),
-          child: Center(
-            child: Icon(icon, size: 22, color: active ? t.accentColor : t.muted),
+      child: Semantics(
+        button: true,
+        selected: active,
+        label: label,
+        child: InkWell(
+          onTap: () {
+            s.buzz();
+            setState(() => _index = idx);
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  width: 42,
+                  height: 27,
+                  decoration: BoxDecoration(
+                    color: active ? t.accentColor.withValues(alpha: 0.12) : Colors.transparent,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Icon(icon, size: 19, color: active ? t.accentColor : t.muted),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  label.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 8,
+                    letterSpacing: 0.55,
+                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                    color: active ? t.text : t.muted,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1070,7 +1132,21 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final t = s.theme;
 
     return ListView(
+      padding: const EdgeInsets.only(bottom: 24),
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
+          child: Row(
+            children: [
+              Expanded(child: Text(
+                s.lang == 'ru' ? 'УЧЕБНЫЕ МАТЕРИАЛЫ' : 'STUDY COLLECTION',
+                style: TextStyle(fontSize: 9, letterSpacing: 1.8, color: t.muted, fontWeight: FontWeight.w600),
+              )),
+              Text('${s.library.length.toString().padLeft(2, '0')}',
+                style: TextStyle(fontFamily: 'Georgia', fontSize: 15, color: t.accentColor)),
+            ],
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -1530,15 +1606,15 @@ child: Container(
 padding: const EdgeInsets.symmetric(vertical: 12),
 alignment: Alignment.center,
 decoration: BoxDecoration(
-color: active ? t.accentColor : t.bg,
+color: active ? t.accentColor.withValues(alpha: 0.10) : t.bg,
 border: Border(
-bottom: BorderSide(color: t.border, width: 0.8),
+bottom: BorderSide(color: active ? t.accentColor : t.border, width: active ? 2 : 0.8),
 right: BorderSide(color: t.border, width: 0.8),
 ),
 ),
 child: Text(
 label.toUpperCase(),
-style: TextStyle(fontSize: 10, letterSpacing: 1.4, color: active ? t.accentForeground : t.muted, fontWeight: FontWeight.w600),
+style: TextStyle(fontSize: 10, letterSpacing: 1.4, color: active ? t.accentColor : t.muted, fontWeight: FontWeight.w700),
 ),
 ),
 ),
@@ -1724,6 +1800,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final leadingEmpty = firstWeekday - 1;
     final totalCells = ((leadingEmpty + daysInMonth + 6) ~/ 7) * 7;
     final dayEvents = s.calEvents[_selectedDay] ?? [];
+    final weekdayLabels = List.generate(
+      7,
+      (i) => DateFormat.E(s.lang).format(DateTime(2024, 1, 1 + i)).toUpperCase(),
+    );
 
     return ListView(
       children: [
@@ -1748,6 +1828,27 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 child: Padding(padding: const EdgeInsets.all(6), child: Text('→', style: TextStyle(color: t.text, fontSize: 16))),
               ),
             ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Row(
+            children: weekdayLabels.map((label) => Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 9),
+                child: Center(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 9,
+                      letterSpacing: 0.6,
+                      fontWeight: FontWeight.w600,
+                      color: t.muted,
+                    ),
+                  ),
+                ),
+              ),
+            )).toList(),
           ),
         ),
         GridView.builder(
@@ -1802,7 +1903,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                       style: TextStyle(
                         fontFamily: 'Georgia',
                         fontSize: 12,
-                        color: colorVal != null ? const Color(0xFFF7F3EE) : t.text,
+                        color: colorVal != null ? const Color(0xFFF5F0E8) : t.text,
                       ),
                     ),
                     if (hasEvents)
@@ -1813,7 +1914,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                           height: 5,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: colorVal != null ? const Color(0xFFF7F3EE) : t.accentColor,
+                            color: colorVal != null ? const Color(0xFFF5F0E8) : t.accentColor,
                           ),
                         ),
                       ),
