@@ -1,133 +1,391 @@
 import 'dart:convert';
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart';
+import 'package:open_filex/open_filex.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:pdfrx/pdfrx.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await initializeDateFormatting('ru', null);
+  await initializeDateFormatting('en', null);
   runApp(const AnytimeApp());
 }
 
-class AnytimeApp extends StatefulWidget {
-  const AnytimeApp({super.key});
+enum BaseMode { alabaster, noir }
+enum AccentColorType { champagne, bordeaux, chocolate }
 
-  @override
-  State<AnytimeApp> createState() => _AnytimeAppState();
+class LuxuryThemeData {
+  final BaseMode base;
+  final AccentColorType accent;
+
+  const LuxuryThemeData(this.base, this.accent);
+
+  Color get bg => base == BaseMode.alabaster ? const Color(0xFFF7F3EE) : const Color(0xFF120F0E);
+  Color get surface => base == BaseMode.alabaster ? const Color(0xFFEFE9E1) : const Color(0xFF1B1715);
+  Color get text => base == BaseMode.alabaster ? const Color(0xFF120F0E) : const Color(0xFFF7F3EE);
+  Color get muted => base == BaseMode.alabaster ? const Color(0xFF7A726B) : const Color(0xFF9E958E);
+  Color get border => base == BaseMode.alabaster
+      ? const Color(0xFF120F0E).withValues(alpha: 0.22)
+      : const Color(0xFFF7F3EE).withValues(alpha: 0.22);
+
+  Color get accentColor {
+    switch (accent) {
+      case AccentColorType.champagne:
+        return const Color(0xFFC9A978);
+      case AccentColorType.bordeaux:
+        return const Color(0xFF721827);
+      case AccentColorType.chocolate:
+        return const Color(0xFF4A2E22);
+    }
+  }
+
+  Color get accentForeground =>
+      accent == AccentColorType.champagne ? const Color(0xFF120F0E) : const Color(0xFFF7F3EE);
+
+  String label(String lang) {
+    final b = base == BaseMode.alabaster ? 'Alabaster' : 'Noir';
+    final a = lang == 'ru'
+        ? (accent == AccentColorType.champagne
+            ? 'Шампань'
+            : accent == AccentColorType.bordeaux
+                ? 'Бордо'
+                : 'Шоколад')
+        : (accent == AccentColorType.champagne
+            ? 'Champagne'
+            : accent == AccentColorType.bordeaux
+                ? 'Bordeaux'
+                : 'Chocolate');
+    return '$b × $a';
+  }
 }
 
-class _AnytimeAppState extends State<AnytimeApp> {
-  // Settings & Theme State
-  bool isNoir = false;
-  int accentIndex = 1; // 0: Champagne, 1: Bordeaux, 2: Chocolate
+class AppStrings {
+  static const Map<String, Map<String, String>> _data = {
+    'ru': {
+      'library': 'Библиотека',
+      'grades': 'Оценки',
+      'home': 'Обложка',
+      'tasks': 'Задачи',
+      'calendar': 'Календарь',
+      'settings': 'SETTINGS',
+      'moodboard': 'ПЕРСОНАЛЬНЫЙ МУДБОРД',
+      'add_photo': '+ Фото',
+      'add_quote': '+ Цитата',
+      'letter_day': 'ПИСЬМО ДНЯ',
+      'hot_tasks': 'ГОРЯЩИЕ ЗАДАЧИ (P1–P2)',
+      'today_events': 'СОБЫТИЯ НА СЕГОДНЯ',
+      'no_hot': 'Нет срочных задач на сегодня',
+      'no_events': 'Событий на сегодня нет',
+      'add_material': 'ДОБАВИТЬ УЧЕБНЫЙ МАТЕРИАЛ',
+      'subject': 'Предмет (например, Химия)',
+      'book_title': 'Название учебника или конспекта',
+      'pick_pdf': 'Выбрать PDF / файл',
+      'save': 'Сохранить',
+      'open_pdf': 'Читать',
+      'h1': '1 полугодие',
+      'h2': '2 полугодие',
+      'year': 'Год',
+      'gpa_title': 'ОБЩИЙ СРЕДНИЙ БАЛЛ',
+      'total_marks': 'Всего оценок',
+      'fives': 'Пятёрок (5)',
+      'fours': 'Четвёрок (4)',
+      'add_subject': '+ Предмет',
+      'add_section': '+ Добавить раздел',
+      'add_task_in': '+ Добавить задачу',
+      'due_date': 'Срок выполнения',
+      'remind_time': 'Время',
+      'add_subtask': '+ Подзадача',
+      'lux_combos': '6 Luxury Combinations',
+      'language': 'Language',
+      'vibration': 'Вибрация',
+      'stats_archive': 'Статистика и архив',
+      'data_sync': 'Данные',
+      'export_btn': 'Сохранить копию',
+      'import_btn': 'Загрузить копию',
+      'on': 'ВКЛ',
+      'off': 'ВЫКЛ',
+    },
+    'en': {
+      'library': 'Library',
+      'grades': 'Grades',
+      'home': 'Cover',
+      'tasks': 'Tasks',
+      'calendar': 'Calendar',
+      'settings': 'SETTINGS',
+      'moodboard': 'PERSONAL MOODBOARD',
+      'add_photo': '+ Photo',
+      'add_quote': '+ Quote',
+      'letter_day': 'LETTER OF THE DAY',
+      'hot_tasks': 'PRIORITY TASKS (P1–P2)',
+      'today_events': 'TODAY’S EVENTS',
+      'no_hot': 'No urgent tasks for today',
+      'no_events': 'No events scheduled today',
+      'add_material': 'ADD STUDY MATERIAL',
+      'subject': 'Subject (e.g. Chemistry)',
+      'book_title': 'Textbook or notes title',
+      'pick_pdf': 'Choose PDF / file',
+      'save': 'Save',
+      'open_pdf': 'Read',
+      'h1': '1st Half',
+      'h2': '2nd Half',
+      'year': 'Full Year',
+      'gpa_title': 'CUMULATIVE WEIGHTED GPA',
+      'total_marks': 'Total Grades',
+      'fives': 'Fives (5)',
+      'fours': 'Fours (4)',
+      'add_subject': '+ Subject',
+      'add_section': '+ Add Section',
+      'add_task_in': '+ Add Task',
+      'due_date': 'Due date',
+      'remind_time': 'Time',
+      'add_subtask': '+ Subtask',
+      'lux_combos': '6 Luxury Combinations',
+      'language': 'Language',
+      'vibration': 'Vibration',
+      'stats_archive': 'Statistics & Archive',
+      'data_sync': 'Data',
+      'export_btn': 'Save Backup',
+      'import_btn': 'Load Backup',
+      'on': 'ON',
+      'off': 'OFF',
+    },
+  };
+
+  static String t(String lang, String key) => _data[lang]?[key] ?? key;
+}
+class MoodItem {
+  String id;
+  String type; // 'image' | 'quote'
+  String content;
+  String fontFamily;
+  double x;
+  double y;
+  double width;
+  double height;
+  int zIndex;
+
+  MoodItem({
+    required this.id,
+    required this.type,
+    required this.content,
+    this.fontFamily = 'Georgia',
+    this.x = 20,
+    this.y = 20,
+    this.width = 160,
+    this.height = 120,
+    this.zIndex = 1,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'type': type,
+        'content': content,
+        'fontFamily': fontFamily,
+        'x': x,
+        'y': y,
+        'width': width,
+        'height': height,
+        'zIndex': zIndex,
+      };
+
+  factory MoodItem.fromJson(Map<String, dynamic> j) => MoodItem(
+        id: j['id'],
+        type: j['type'],
+        content: j['content'],
+        fontFamily: j['fontFamily'] ?? 'Georgia',
+        x: (j['x'] as num).toDouble(),
+        y: (j['y'] as num).toDouble(),
+        width: (j['width'] as num).toDouble(),
+        height: (j['height'] as num).toDouble(),
+        zIndex: j['zIndex'] ?? 1,
+      );
+}
+
+class LibraryDoc {
+  String id;
+  String subject;
+  String title;
+  String filePath;
+  String fileName;
+
+  LibraryDoc({
+    required this.id,
+    required this.subject,
+    required this.title,
+    required this.filePath,
+    required this.fileName,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'subject': subject,
+        'title': title,
+        'filePath': filePath,
+        'fileName': fileName,
+      };
+
+  factory LibraryDoc.fromJson(Map<String, dynamic> j) => LibraryDoc(
+        id: j['id'],
+        subject: j['subject'],
+        title: j['title'],
+        filePath: j['filePath'] ?? '',
+        fileName: j['fileName'] ?? '',
+      );
+}
+
+class WeightedMark {
+  int value;
+  int weight;
+  WeightedMark(this.value, this.weight);
+
+  Map<String, dynamic> toJson() => {'value': value, 'weight': weight};
+  factory WeightedMark.fromJson(Map<String, dynamic> j) => WeightedMark(j['value'], j['weight']);
+}
+
+class SubjectGradeItem {
+  String id;
+  String name;
+  List<WeightedMark> marks;
+
+  SubjectGradeItem({required this.id, required this.name, required this.marks});
+
+  double get average {
+    if (marks.isEmpty) return 0.0;
+    int sum = 0;
+    int totalW = 0;
+    for (final m in marks) {
+      sum += m.value * m.weight;
+      totalW += m.weight;
+    }
+    return totalW == 0 ? 0.0 : sum / totalW;
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'marks': marks.map((e) => e.toJson()).toList(),
+      };
+
+  factory SubjectGradeItem.fromJson(Map<String, dynamic> j) => SubjectGradeItem(
+        id: j['id'],
+        name: j['name'],
+        marks: (j['marks'] as List).map((e) => WeightedMark.fromJson(e)).toList(),
+      );
+}
+
+class SubTaskItem {
+  String title;
+  bool done;
+  SubTaskItem(this.title, {this.done = false});
+
+  Map<String, dynamic> toJson() => {'title': title, 'done': done};
+  factory SubTaskItem.fromJson(Map<String, dynamic> j) =>
+      SubTaskItem(j['title'], done: j['done'] ?? false);
+}
+
+class TodoTaskItem {
+  String id;
+  String section;
+  String title;
+  int priority; // 1..4
+  String? dueDate; // yyyy-MM-dd
+  String? remindTime;
+  List<SubTaskItem> subtasks;
+  String? completedAt;
+
+  TodoTaskItem({
+    required this.id,
+    required this.section,
+    required this.title,
+    this.priority = 3,
+    this.dueDate,
+    this.remindTime,
+    List<SubTaskItem>? subtasks,
+    this.completedAt,
+  }) : subtasks = subtasks ?? [];
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'section': section,
+        'title': title,
+        'priority': priority,
+        'dueDate': dueDate,
+        'remindTime': remindTime,
+        'subtasks': subtasks.map((e) => e.toJson()).toList(),
+        'completedAt': completedAt,
+      };
+
+  factory TodoTaskItem.fromJson(Map<String, dynamic> j) => TodoTaskItem(
+        id: j['id'],
+        section: j['section'] ?? 'Входящие',
+        title: j['title'],
+        priority: j['priority'] ?? 3,
+        dueDate: j['dueDate'],
+        remindTime: j['remindTime'],
+        subtasks: (j['subtasks'] as List? ?? []).map((e) => SubTaskItem.fromJson(e)).toList(),
+        completedAt: j['completedAt'],
+      );
+}
+
+class AppState extends ChangeNotifier {
+  BaseMode baseMode = BaseMode.alabaster;
+  AccentColorType accentType = AccentColorType.bordeaux;
   String lang = 'ru';
   bool hapticEnabled = true;
 
-  // Navigation
-  int currentIndex = 2; // Center: Cover / Home
-
-  // Moodboard items
-  List<Map<String, dynamic>> moodItems = [
-    {
-      'id': 1,
-      'type': 'quote',
-      'text': '«Элегантность — это отказ от всего лишнего».',
-      'serif': true,
-      'x': 16.0,
-      'y': 16.0,
-      'w': 210.0,
-      'h': 76.0,
-    },
-    {
-      'id': 2,
-      'type': 'quote',
-      'text': 'PARISIAN CHIC • FOCUS & GRACE',
-      'serif': false,
-      'x': 90.0,
-      'y': 130.0,
-      'w': 220.0,
-      'h': 54.0,
-    },
-  ];
-  int? selectedMoodId;
-
-  // Library items
-  List<Map<String, String>> library = [
-    {'subject': 'Химия', 'title': 'Органическая химия. Конспект', 'file': 'organic_notes.pdf'},
-    {'subject': 'Биология', 'title': 'Клеточная структура и генетика', 'file': 'biology_guide.pdf'},
+  List<MoodItem> moodboard = [
+    MoodItem(
+      id: 'm1',
+      type: 'quote',
+      content: '«Элегантность — это отказ от всего лишнего».',
+      fontFamily: 'Georgia',
+      x: 16,
+      y: 18,
+      width: 210,
+      height: 76,
+      zIndex: 2,
+    ),
+    MoodItem(
+      id: 'm2',
+      type: 'quote',
+      content: 'PARISIAN CHIC • FOCUS & GRACE',
+      fontFamily: 'sans-serif',
+      x: 90,
+      y: 140,
+      width: 220,
+      height: 52,
+      zIndex: 1,
+    ),
   ];
 
-  // Grades by period: h1, h2, year
-  String gradePeriod = 'h1';
-  Map<String, List<Map<String, dynamic>>> subjects = {
+  List<LibraryDoc> library = [];
+  Map<String, List<SubjectGradeItem>> gradePeriods = {
     'h1': [
-      {
-        'name': 'Химия',
-        'grades': [
-          {'v': 5, 'w': 3},
-          {'v': 4, 'w': 2},
-          {'v': 5, 'w': 1},
-        ]
-      },
-      {
-        'name': 'Биология',
-        'grades': [
-          {'v': 5, 'w': 2},
-          {'v': 5, 'w': 2},
-        ]
-      },
+      SubjectGradeItem(id: 's1', name: 'Химия', marks: [WeightedMark(5, 3), WeightedMark(4, 2)]),
+      SubjectGradeItem(id: 's2', name: 'Биология', marks: [WeightedMark(5, 2), WeightedMark(5, 2)]),
     ],
-    'h2': [
-      {
-        'name': 'Химия',
-        'grades': [
-          {'v': 5, 'w': 2},
-        ]
-      },
-    ],
-    'year': [
-      {
-        'name': 'Химия',
-        'grades': [
-          {'v': 5, 'w': 3},
-        ]
-      },
-    ],
+    'h2': [],
+    'year': [],
   };
 
-  // Tasks
-  List<String> categories = ['Все', 'Повседневные', 'Химия', 'Подготовка'];
-  String selectedCategory = 'Все';
-  List<Map<String, dynamic>> tasks = [
-    {
-      'title': 'Решить вариант ЕГЭ по химии',
-      'cat': 'Химия',
-      'prio': 1,
-      'date': 'Сегодня',
-      'time': '18:00',
-      'subtasks': [
-        {'text': 'Часть 1', 'done': true},
-        {'text': 'Задачи 33–34', 'done': false},
-      ]
-    },
-    {
-      'title': 'Обновить мудборд на неделю',
-      'cat': 'Повседневные',
-      'prio': 2,
-      'date': 'Сегодня',
-      'time': '20:00',
-      'subtasks': <Map<String, dynamic>>[]
-    },
-  ];
-  List<Map<String, dynamic>> archivedTasks = [];
+  List<String> taskSections = ['Повседневные', 'Химия', 'Подготовка'];
+  List<TodoTaskItem> tasks = [];
+  List<TodoTaskItem> archivedTasks = [];
 
-  // Calendar
-  DateTime focusedMonth = DateTime(DateTime.now().year, DateTime.now().month);
-  String selectedDayKey = _fmtDate(DateTime.now());
-  Map<String, Color> dayColors = {};
-  Map<String, List<String>> dayEvents = {};
+  Map<String, int> calDayColors = {};
+  Map<String, List<String>> calEvents = {};
 
-  static String _fmtDate(DateTime d) =>
-      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  LuxuryThemeData get theme => LuxuryThemeData(baseMode, accentType);
 
-  void triggerHaptic([bool heavy = false]) {
+  void buzz([bool heavy = false]) {
     if (!hapticEnabled) return;
     if (heavy) {
       HapticFeedback.mediumImpact();
@@ -136,365 +394,556 @@ class _AnytimeAppState extends State<AnytimeApp> {
     }
   }
 
-  Color get bgColor => isNoir ? const Color(0xFF120F0E) : const Color(0xFFF7F3EE);
-  Color get surfaceColor => isNoir ? const Color(0xFF1B1715) : const Color(0xFFEFE9E1);
-  Color get textColor => isNoir ? const Color(0xFFF7F3EE) : const Color(0xFF120F0E);
-  Color get mutedColor => isNoir ? const Color(0xFF9E958E) : const Color(0xFF7A726B);
-  Color get borderColor => textColor.withOpacity(0.22);
-
-  Color get accentColor {
-    if (accentIndex == 0) return const Color(0xFFC9A978); // Champagne
-    if (accentIndex == 1) return const Color(0xFF721827); // Bordeaux
-    return const Color(0xFF4A2E22); // Dark Chocolate
+  Future<void> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('anytime_state_v2');
+    if (raw == null) return;
+    try {
+      importFromJsonString(raw, silent: true);
+    } catch (_) {}
   }
 
-  Color get accentFg => accentIndex == 0 ? const Color(0xFF120F0E) : const Color(0xFFF7F3EE);
+  Future<void> save() async {
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('anytime_state_v2', exportToJsonString());
+  }
 
-  String tr(String ru, String en) => lang == 'ru' ? ru : en;
+  String exportToJsonString() {
+    return jsonEncode({
+      'baseMode': baseMode.index,
+      'accentType': accentType.index,
+      'lang': lang,
+      'hapticEnabled': hapticEnabled,
+      'moodboard': moodboard.map((e) => e.toJson()).toList(),
+      'library': library.map((e) => e.toJson()).toList(),
+      'gradePeriods': gradePeriods.map(
+        (k, v) => MapEntry(k, v.map((e) => e.toJson()).toList()),
+      ),
+      'taskSections': taskSections,
+      'tasks': tasks.map((e) => e.toJson()).toList(),
+      'archivedTasks': archivedTasks.map((e) => e.toJson()).toList(),
+      'calDayColors': calDayColors,
+      'calEvents': calEvents,
+    });
+  }
+
+  void importFromJsonString(String raw, {bool silent = false}) {
+    final j = jsonDecode(raw) as Map<String, dynamic>;
+    baseMode = BaseMode.values[j['baseMode'] ?? 0];
+    accentType = AccentColorType.values[j['accentType'] ?? 1];
+    lang = j['lang'] ?? 'ru';
+    hapticEnabled = j['hapticEnabled'] ?? true;
+    moodboard = (j['moodboard'] as List? ?? []).map((e) => MoodItem.fromJson(e)).toList();
+    library = (j['library'] as List? ?? []).map((e) => LibraryDoc.fromJson(e)).toList();
+    if (j['gradePeriods'] != null) {
+      final gp = j['gradePeriods'] as Map<String, dynamic>;
+      gradePeriods = gp.map(
+        (k, v) => MapEntry(
+          k,
+          (v as List).map((e) => SubjectGradeItem.fromJson(e)).toList(),
+        ),
+      );
+    }
+    taskSections = List<String>.from(j['taskSections'] ?? ['Повседневные']);
+    tasks = (j['tasks'] as List? ?? []).map((e) => TodoTaskItem.fromJson(e)).toList();
+    archivedTasks =
+        (j['archivedTasks'] as List? ?? []).map((e) => TodoTaskItem.fromJson(e)).toList();
+    calDayColors = Map<String, int>.from(j['calDayColors'] ?? {});
+    final ce = j['calEvents'] as Map<String, dynamic>? ?? {};
+    calEvents = ce.map((k, v) => MapEntry(k, List<String>.from(v)));
+    if (!silent) save();
+  }
+}
+
+class AnytimeApp extends StatefulWidget {
+  const AnytimeApp({super.key});
+  @override
+  State<AnytimeApp> createState() => _AnytimeAppState();
+}
+
+class _AnytimeAppState extends State<AnytimeApp> {
+  final AppState appState = AppState();
+
+  @override
+  void initState() {
+    super.initState();
+    appState.load().then((_) => setState(() {}));
+  }
 
   @override
   Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: appState,
+      builder: (context, _) {
+        final t = appState.theme;
+        return MaterialApp(
+          debugShowCheckedModeBanner: false,
+          title: 'ANYTIME',
+          theme: ThemeData(
+            scaffoldBackgroundColor: t.bg,
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: t.accentColor,
+              brightness: t.base == BaseMode.noir ? Brightness.dark : Brightness.light,
+            ),
+          ),
+          home: MainShell(state: appState),
+        );
+      },
+    );
+  }
+}
+class MainShell extends StatefulWidget {
+  final AppState state;
+  const MainShell({super.key, required this.state});
+  @override
+  State<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<MainShell> {
+  int _index = 2; // Центр — Обложка
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.state;
+    final t = s.theme;
     final titles = [
-      tr('Библиотека', 'Library'),
-      tr('Оценки', 'Grades'),
-      tr('Обложка', 'Cover'),
-      tr('Задачи', 'Tasks'),
-      tr('Календарь', 'Calendar'),
+      AppStrings.t(s.lang, 'library'),
+      AppStrings.t(s.lang, 'grades'),
+      AppStrings.t(s.lang, 'home'),
+      AppStrings.t(s.lang, 'tasks'),
+      AppStrings.t(s.lang, 'calendar'),
     ];
 
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: "ANYTIME — Anya's Edition",
-      theme: ThemeData(
-        scaffoldBackgroundColor: bgColor,
-        colorScheme: ColorScheme(
-          brightness: isNoir ? Brightness.dark : Brightness.light,
-          primary: accentColor,
-          onPrimary: accentFg,
-          secondary: accentColor,
-          onSecondary: accentFg,
-          error: Colors.red.shade800,
-          onError: Colors.white,
-          surface: bgColor,
-          onSurface: textColor,
+    final pages = [
+      LibraryScreen(state: s),
+      GradesScreen(state: s),
+      HomeCoverScreen(state: s),
+      TasksScreen(state: s),
+      CalendarScreen(state: s),
+    ];
+
+    return Scaffold(
+      backgroundColor: t.bg,
+      appBar: AppBar(
+        backgroundColor: t.bg,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(0.8),
+          child: Container(height: 0.8, color: t.border),
         ),
-        dividerColor: borderColor,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'ANYTIME • ANYA’S EDITION',
+              style: TextStyle(fontSize: 9, letterSpacing: 2.2, color: t.muted),
+            ),
+            Text(
+              titles[_index],
+              style: TextStyle(fontFamily: 'Georgia', fontSize: 20, color: t.text),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            icon: Icon(Icons.settings_outlined, color: t.text, size: 22),
+            onPressed: () {
+              s.buzz();
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => SettingsScreen(state: s)),
+              );
+            },
+          ),
+        ],
       ),
-      home: Builder(
-        builder: (ctx) => Scaffold(
-          appBar: PreferredSize(
-            preferredSize: const Size.fromHeight(62),
-            child: Container(
-              decoration: BoxDecoration(
-                color: bgColor,
-                border: Border(bottom: BorderSide(color: borderColor, width: 0.9)),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: SafeArea(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'ANYTIME • EDITION',
-                          style: TextStyle(
-                            fontSize: 9.5,
-                            letterSpacing: 2.2,
-                            fontWeight: FontWeight.w600,
-                            color: mutedColor,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          titles[currentIndex],
-                          style: TextStyle(
-                            fontFamily: 'Georgia',
-                            fontSize: 20,
-                            color: textColor,
-                          ),
-                        ),
-                      ],
-                    ),
-                    IconButton(
-                      icon: Icon(Icons.tune, color: textColor, size: 21),
-                      onPressed: () {
-                        triggerHaptic();
-                        _openSettingsSheet(ctx);
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          body: IndexedStack(
-            index: currentIndex,
-            children: [
-              _buildLibraryTab(ctx),
-              _buildGradesTab(ctx),
-              _buildHomeTab(ctx),
-              _buildTasksTab(ctx),
-              _buildCalendarTab(ctx),
-            ],
-          ),
-          bottomNavigationBar: Container(
-            height: 62,
-            decoration: BoxDecoration(
-              color: bgColor,
-              border: Border(top: BorderSide(color: borderColor, width: 0.9)),
-            ),
-            child: Row(
-              children: [
-                _navItem(0, Icons.menu_book_outlined),
-                _navItem(1, Icons.school_outlined),
-                _navItem(2, Icons.auto_awesome_outlined),
-                _navItem(3, Icons.check_box_outlined),
-                _navItem(4, Icons.calendar_today_outlined),
-              ],
-            ),
-          ),
+      body: pages[_index],
+      bottomNavigationBar: Container(
+        height: 62,
+        decoration: BoxDecoration(
+          color: t.bg,
+          border: Border(top: BorderSide(color: t.border, width: 0.8)),
+        ),
+        child: Row(
+          children: [
+            _navIcon(0, Icons.menu_book_outlined, t, s),
+            _navIcon(1, Icons.school_outlined, t, s),
+            _navIcon(2, Icons.auto_awesome_outlined, t, s),
+            _navIcon(3, Icons.check_box_outlined, t, s),
+            _navIcon(4, Icons.calendar_today_outlined, t, s),
+          ],
         ),
       ),
     );
   }
 
-  Widget _navItem(int idx, IconData icon) {
-    final active = currentIndex == idx;
+  Widget _navIcon(int idx, IconData icon, LuxuryThemeData t, AppState s) {
+    final active = _index == idx;
     return Expanded(
       child: InkWell(
         onTap: () {
-          triggerHaptic();
-          setState(() => currentIndex = idx);
+          s.buzz();
+          setState(() => _index = idx);
         },
         child: Container(
           decoration: BoxDecoration(
             border: active
-                ? Border(top: BorderSide(color: accentColor, width: 2))
+                ? Border(top: BorderSide(color: t.accentColor, width: 2))
                 : null,
           ),
           child: Center(
-            child: Icon(
-              icon,
-              size: idx == 2 ? 23 : 20,
-              color: active ? accentColor : mutedColor,
-            ),
+            child: Icon(icon, size: 22, color: active ? t.accentColor : t.muted),
           ),
         ),
       ),
     );
   }
+}
 
-  // ==================== 1. HOME / COVER ====================
-  Widget _buildHomeTab(BuildContext ctx) {
-    final letters = [
-      tr(
-        'Сегодня твой ритм задаёт спокойная уверенность. Сделай главное с лёгкостью и без суеты.',
-        'Today your rhythm is set by calm confidence. Accomplish what matters with ease and grace.',
+class HomeCoverScreen extends StatefulWidget {
+  final AppState state;
+  const HomeCoverScreen({super.key, required this.state});
+  @override
+  State<HomeCoverScreen> createState() => _HomeCoverScreenState();
+}
+
+class _HomeCoverScreenState extends State<HomeCoverScreen> {
+  String? _selectedId;
+
+  static const _lettersRu = [
+    'Сегодня твой ритм задаёт спокойная уверенность. Сделай главное с лёгкостью и без суеты.',
+    'Маленькие дисциплинированные шаги создают тот самый результат, которым ты будешь гордиться.',
+    'Твоё внимание — главный люкс. Инвестируй его только в то, что приближает тебя к цели.',
+    'Порядок на обложке дня рождает ясность в мыслях и лёгкость в решениях.',
+  ];
+
+  static const _lettersEn = [
+    'Today your rhythm is set by quiet confidence. Do what matters with grace and poise.',
+    'Small disciplined steps create the exact result you will be proud of.',
+    'Your attention is the ultimate luxury. Invest it only in what moves you forward.',
+    'Editorial order in your day brings clarity to your mind and ease to your choices.',
+  ];
+
+  Future<void> _addPhoto() async {
+    final s = widget.state;
+    s.buzz();
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(source: ImageSource.gallery);
+    if (picked == null) return;
+    final item = MoodItem(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      type: 'image',
+      content: picked.path,
+      x: 24,
+      y: 24,
+      width: 140,
+      height: 165,
+      zIndex: s.moodboard.length + 1,
+    );
+    s.moodboard.add(item);
+    setState(() => _selectedId = item.id);
+    s.save();
+  }
+
+  Future<void> _addQuote() async {
+    final s = widget.state;
+    final t = s.theme;
+    s.buzz();
+    final ctrl = TextEditingController();
+    bool useSerif = true;
+    final res = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          backgroundColor: t.bg,
+          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+          title: Text('Цитата на мудборд', style: TextStyle(fontFamily: 'Georgia', color: t.text)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: ctrl,
+                style: TextStyle(color: t.text),
+                decoration: InputDecoration(
+                  hintText: 'Введите текст...',
+                  hintStyle: TextStyle(color: t.muted),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  ChoiceChip(
+                    label: const Text('Georgia'),
+                    selected: useSerif,
+                    onSelected: (_) => setD(() => useSerif = true),
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text('Editorial Sans'),
+                    selected: !useSerif,
+                    onSelected: (_) => setD(() => useSerif = false),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
+            TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Добавить')),
+          ],
+        ),
       ),
-      tr(
-        'Маленькие дисциплинированные шаги создают тот самый результат, которым ты будешь гордиться.',
-        'Small disciplined steps build the exact result you will be proud of.',
-      ),
-    ];
-    final letter = letters[DateTime.now().day % letters.length];
-    final hotTasks = tasks.where((t) => (t['prio'] as int) <= 2).toList()
-      ..sort((a, b) => (a['prio'] as int).compareTo(b['prio'] as int));
-    final todayEvents = dayEvents[_fmtDate(DateTime.now())] ?? [];
+    );
+    if (res == true && ctrl.text.trim().isNotEmpty) {
+      final item = MoodItem(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        type: 'quote',
+        content: ctrl.text.trim(),
+        fontFamily: useSerif ? 'Georgia' : 'sans-serif',
+        x: 30,
+        y: 40,
+        width: 200,
+        height: 72,
+        zIndex: s.moodboard.length + 1,
+      );
+      s.moodboard.add(item);
+      setState(() => _selectedId = item.id);
+      s.save();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.state;
+    final t = s.theme;
+    final now = DateTime.now();
+    final dateStr = DateFormat('EEEE • MMMM d', s.lang).format(now).toUpperCase();
+    final todayKey = DateFormat('yyyy-MM-dd').format(now);
+    final letterList = s.lang == 'ru' ? _lettersRu : _lettersEn;
+    final letter = letterList[now.day % letterList.length];
+
+    final sortedBoard = [...s.moodboard]..sort((a, b) => a.zIndex.compareTo(b.zIndex));
+    MoodItem? selectedItem;
+    for (final m in s.moodboard) {
+      if (m.id == _selectedId) selectedItem = m;
+    }
+
+    final hotTasks = s.tasks
+        .where((task) => task.priority <= 2 || task.dueDate == todayKey)
+        .toList()
+      ..sort((a, b) => a.priority.compareTo(b.priority));
+    final todayEvents = s.calEvents[todayKey] ?? [];
 
     return ListView(
       children: [
         Container(
-          padding: const EdgeInsets.symmetric(vertical: 26, horizontal: 20),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: borderColor, width: 0.9)),
-          ),
+          padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 20),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border, width: 0.8))),
           child: Column(
             children: [
-              Text(
-                _fmtDate(DateTime.now()),
-                style: TextStyle(fontSize: 10, letterSpacing: 2.5, color: mutedColor),
-              ),
+              Text(dateStr, style: TextStyle(fontSize: 10, letterSpacing: 2.2, color: t.muted)),
               const SizedBox(height: 6),
-              Text(
-                'ANYTIME',
-                style: TextStyle(
-                  fontFamily: 'Georgia',
-                  fontSize: 38,
-                  letterSpacing: 6,
-                  color: textColor,
-                ),
-              ),
-              Text(
-                "Anya's Edition",
-                style: TextStyle(
-                  fontFamily: 'Georgia',
-                  fontStyle: FontStyle.italic,
-                  fontSize: 15,
-                  color: accentColor,
-                ),
-              ),
+              Text('ANYTIME', style: TextStyle(fontFamily: 'Georgia', fontSize: 38, letterSpacing: 5, color: t.text)),
+              Text('Anya’s Edition', style: TextStyle(fontFamily: 'Georgia', fontStyle: FontStyle.italic, fontSize: 15, color: t.accentColor)),
             ],
           ),
         ),
-        // Moodboard Canvas
-        Container(
+        Padding(
           padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: borderColor, width: 0.9)),
-          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    tr('ПЕРСОНАЛЬНЫЙ МУДБОРД', 'PERSONAL MOODBOARD'),
-                    style: TextStyle(fontSize: 10, letterSpacing: 2.0, color: mutedColor),
-                  ),
-                  OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      side: BorderSide(color: borderColor),
-                      shape: const RoundedRectangleBorder(),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    ),
-                    onPressed: () => _openSettingsSheet(ctx),
-                    child: Text(
-                      tr('СТУДИЯ', 'STUDIO'),
-                      style: TextStyle(fontSize: 9.5, letterSpacing: 1.5, color: textColor),
-                    ),
+                  Text(AppStrings.t(s.lang, 'moodboard'), style: TextStyle(fontSize: 10, letterSpacing: 2, color: t.muted)),
+                  Row(
+                    children: [
+                      _miniBtn(AppStrings.t(s.lang, 'add_photo'), _addPhoto, t),
+                      const SizedBox(width: 6),
+                      _miniBtn(AppStrings.t(s.lang, 'add_quote'), _addQuote, t),
+                    ],
                   ),
                 ],
               ),
               const SizedBox(height: 10),
-              Container(
-                height: 250,
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: surfaceColor,
-                  border: Border.all(color: borderColor, width: 0.9),
-                ),
-                child: Stack(
-                  children: moodItems.map((item) {
-                    final isSel = item['id'] == selectedMoodId;
-                    return Positioned(
-                      left: item['x'],
-                      top: item['y'],
-                      child: GestureDetector(
-                        onTap: () => setState(() => selectedMoodId = item['id']),
-                        onPanUpdate: (d) {
-                          setState(() {
-                            item['x'] = (item['x'] + d.delta.dx).clamp(0.0, 220.0);
-                            item['y'] = (item['y'] + d.delta.dy).clamp(0.0, 190.0);
-                          });
-                        },
-                        child: Container(
-                          width: item['w'],
-                          height: item['h'],
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: bgColor,
-                            border: Border.all(
-                              color: isSel ? accentColor : borderColor,
-                              width: isSel ? 1.4 : 0.9,
+              GestureDetector(
+                onTap: () => setState(() => _selectedId = null),
+                child: Container(
+                  height: 310,
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: t.surface,
+                    border: Border.all(color: t.border, width: 0.8),
+                  ),
+                  child: Stack(
+                    children: sortedBoard.map((item) {
+                      final isSel = item.id == _selectedId;
+                      return Positioned(
+                        left: item.x,
+                        top: item.y,
+                        child: GestureDetector(
+                          onTap: () {
+                            s.buzz();
+                            setState(() => _selectedId = item.id);
+                          },
+                          onPanUpdate: (d) {
+                            setState(() {
+                              item.x = (item.x + d.delta.dx).clamp(0.0, 260.0);
+                              item.y = (item.y + d.delta.dy).clamp(0.0, 250.0);
+                            });
+                          },
+                          onPanEnd: (_) => s.save(),
+                          child: Container(
+                            width: item.width,
+                            height: item.height,
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                color: isSel ? t.accentColor : Colors.transparent,
+                                width: 1.5,
+                              ),
                             ),
-                          ),
-                          child: Text(
-                            item['text'],
-                            style: TextStyle(
-                              fontFamily: item['serif'] ? 'Georgia' : null,
-                              fontSize: 12.5,
-                              color: textColor,
-                            ),
+                            child: item.type == 'image'
+                                ? (File(item.content).existsSync()
+                                    ? Image.file(File(item.content), fit: BoxFit.cover)
+                                    : Container(color: t.bg, child: Icon(Icons.image, color: t.muted)))
+                                : Container(
+                                    padding: const EdgeInsets.all(8),
+                                    color: t.bg.withValues(alpha: 0.92),
+                                    child: Text(
+                                      item.content,
+                                      style: TextStyle(
+                                        fontFamily: item.fontFamily,
+                                        fontSize: 12,
+                                        color: t.text,
+                                      ),
+                                    ),
+                                  ),
                           ),
                         ),
-                      ),
-                    );
-                  }).toList(),
+                      );
+                    }).toList(),
+                  ),
                 ),
               ),
+              if (selectedItem != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(border: Border.all(color: t.border, width: 0.8)),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Text('W:', style: TextStyle(fontSize: 11, color: t.muted)),
+                          Expanded(
+                            child: Slider(
+                              value: selectedItem.width.clamp(60, 280),
+                              min: 60,
+                              max: 280,
+                              activeColor: t.accentColor,
+                              onChanged: (v) => setState(() => selectedItem!.width = v),
+                              onChangeEnd: (_) => s.save(),
+                            ),
+                          ),
+                          Text('H:', style: TextStyle(fontSize: 11, color: t.muted)),
+                          Expanded(
+                            child: Slider(
+                              value: selectedItem.height.clamp(40, 260),
+                              min: 40,
+                              max: 260,
+                              activeColor: t.accentColor,
+                              onChanged: (v) => setState(() => selectedItem!.height = v),
+                              onChangeEnd: (_) => s.save(),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          _miniBtn('Вперёд', () {
+                            s.buzz();
+                            setState(() => selectedItem!.zIndex++);
+                            s.save();
+                          }, t),
+                          _miniBtn('Назад', () {
+                            s.buzz();
+                            setState(() => selectedItem!.zIndex = (selectedItem!.zIndex - 1).clamp(1, 99));
+                            s.save();
+                          }, t),
+                          _miniBtn('Удалить', () {
+                            s.buzz(true);
+                            setState(() {
+                              s.moodboard.removeWhere((e) => e.id == selectedItem!.id);
+                              _selectedId = null;
+                            });
+                            s.save();
+                          }, t),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
         ),
-        // Letter of the Day
-        Container(
+        Divider(height: 0.8, thickness: 0.8, color: t.border),
+        Padding(
           padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: borderColor, width: 0.9)),
-          ),
           child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: surfaceColor,
-              border: Border(left: BorderSide(color: accentColor, width: 2.5)),
+              color: t.surface,
+              border: Border(left: BorderSide(color: t.accentColor, width: 2.5)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  tr('ПИСЬМО ДНЯ', 'LETTER OF THE DAY'),
-                  style: TextStyle(fontSize: 10, letterSpacing: 2.0, color: mutedColor),
-                ),
+                Text(AppStrings.t(s.lang, 'letter_day'), style: TextStyle(fontSize: 10, letterSpacing: 2, color: t.muted)),
                 const SizedBox(height: 6),
-                Text(
-                  letter,
-                  style: TextStyle(
-                    fontFamily: 'Georgia',
-                    fontStyle: FontStyle.italic,
-                    fontSize: 15,
-                    color: textColor,
-                  ),
-                ),
+                Text(letter, style: TextStyle(fontFamily: 'Georgia', fontStyle: FontStyle.italic, fontSize: 15, color: t.text)),
               ],
             ),
           ),
         ),
-        // Hot tasks widget
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: borderColor, width: 0.9)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                tr('ГОРЯЩИЕ ЗАДАЧИ (P1–P2)', 'PRIORITY TASKS (P1–P2)'),
-                style: TextStyle(fontSize: 10, letterSpacing: 2.0, color: mutedColor),
-              ),
-              const SizedBox(height: 8),
-              if (hotTasks.isEmpty)
-                Text(tr('Нет срочных задач', 'No urgent tasks'), style: TextStyle(color: mutedColor, fontSize: 12)),
-              ...hotTasks.take(3).map((t) => Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Text(
-                      'P${t['prio']}  •  ${t['title']}',
-                      style: TextStyle(fontSize: 13.5, color: textColor),
-                    ),
-                  )),
-            ],
-          ),
-        ),
-        // Today events widget
+        Divider(height: 0.8, thickness: 0.8, color: t.border),
         Padding(
           padding: const EdgeInsets.all(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                tr('СОБЫТИЯ СЕГОДНЯ', "TODAY'S EVENTS"),
-                style: TextStyle(fontSize: 10, letterSpacing: 2.0, color: mutedColor),
-              ),
+              Text(AppStrings.t(s.lang, 'hot_tasks'), style: TextStyle(fontSize: 10, letterSpacing: 2, color: t.muted)),
+              const SizedBox(height: 8),
+              if (hotTasks.isEmpty)
+                Text(AppStrings.t(s.lang, 'no_hot'), style: TextStyle(fontSize: 13, color: t.muted))
+              else
+                ...hotTasks.take(4).map((task) => Container(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border, width: 0.8))),
+                      child: Row(
+                        children: [
+                          Text('P${task.priority} ', style: TextStyle(fontWeight: FontWeight.bold, color: t.accentColor, fontSize: 12)),
+                          Expanded(child: Text(task.title, style: TextStyle(color: t.text, fontSize: 13))),
+                          if (task.dueDate != null)
+                            Text(task.dueDate!, style: TextStyle(fontSize: 11, color: t.muted)),
+                        ],
+                      ),
+                    )),
+              const SizedBox(height: 18),
+              Text(AppStrings.t(s.lang, 'today_events'), style: TextStyle(fontSize: 10, letterSpacing: 2, color: t.muted)),
               const SizedBox(height: 8),
               if (todayEvents.isEmpty)
-                Text(tr('Событий нет', 'No events today'), style: TextStyle(color: mutedColor, fontSize: 12)),
-              ...todayEvents.map((e) => Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 5),
-                    child: Text('•  $e', style: TextStyle(fontSize: 13.5, color: textColor)),
-                  )),
+                Text(AppStrings.t(s.lang, 'no_events'), style: TextStyle(fontSize: 13, color: t.muted))
+              else
+                ...todayEvents.map((ev) => Container(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border, width: 0.8))),
+                      child: Text('• $ev', style: TextStyle(color: t.text, fontSize: 13)),
+                    )),
             ],
           ),
         ),
@@ -502,165 +951,426 @@ class _AnytimeAppState extends State<AnytimeApp> {
     );
   }
 
-  // ==================== 2. LIBRARY ====================
-  Widget _buildLibraryTab(BuildContext ctx) {
-    final subjCtrl = TextEditingController();
-    final titleCtrl = TextEditingController();
+  Widget _miniBtn(String label, VoidCallback onTap, LuxuryThemeData t) {
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(border: Border.all(color: t.border, width: 0.8)),
+        child: Text(label.toUpperCase(), style: TextStyle(fontSize: 9, letterSpacing: 1.2, color: t.text)),
+      ),
+    );
+  }
+}
+class LibraryScreen extends StatefulWidget {
+  final AppState state;
+  const LibraryScreen({super.key, required this.state});
+  @override
+  State<LibraryScreen> createState() => _LibraryScreenState();
+}
+
+class _LibraryScreenState extends State<LibraryScreen> {
+  final _subjCtrl = TextEditingController();
+  final _titleCtrl = TextEditingController();
+  String _pickedPath = '';
+  String _pickedName = '';
+
+  Future<void> _pickFile() async {
+    final s = widget.state;
+    s.buzz();
+    final res = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['pdf', 'doc', 'docx', 'txt', 'epub', 'png', 'jpg'],
+    );
+    if (res != null && res.files.single.path != null) {
+      final orig = File(res.files.single.path!);
+      final dir = await getApplicationDocumentsDirectory();
+      final savedName = '${DateTime.now().millisecondsSinceEpoch}_${res.files.single.name}';
+      final copied = await orig.copy('${dir.path}/$savedName');
+      setState(() {
+        _pickedPath = copied.path;
+        _pickedName = res.files.single.name;
+      });
+    }
+  }
+
+  void _saveDoc() {
+    final s = widget.state;
+    if (_subjCtrl.text.trim().isEmpty || _titleCtrl.text.trim().isEmpty) return;
+    s.buzz(true);
+    s.library.insert(
+      0,
+      LibraryDoc(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        subject: _subjCtrl.text.trim(),
+        title: _titleCtrl.text.trim(),
+        filePath: _pickedPath,
+        fileName: _pickedName,
+      ),
+    );
+    _subjCtrl.clear();
+    _titleCtrl.clear();
+    setState(() {
+      _pickedPath = '';
+      _pickedName = '';
+    });
+    s.save();
+  }
+
+  void _openDoc(LibraryDoc doc) {
+    final s = widget.state;
+    s.buzz();
+    if (doc.filePath.isEmpty || !File(doc.filePath).existsSync()) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Файл не прикреплён или недоступен')),
+      );
+      return;
+    }
+    if (doc.filePath.toLowerCase().endsWith('.pdf')) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => InAppPdfReaderScreen(doc: doc, theme: s.theme),
+        ),
+      );
+    } else {
+      OpenFilex.open(doc.filePath);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.state;
+    final t = s.theme;
 
     return ListView(
       children: [
-        Container(
+        Padding(
           padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: borderColor, width: 0.9)),
-          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                tr('ДОБАВИТЬ УЧЕБНЫЙ МАТЕРИАЛ', 'ADD STUDY MATERIAL'),
-                style: TextStyle(fontSize: 10, letterSpacing: 2.0, color: mutedColor),
-              ),
+              Text(AppStrings.t(s.lang, 'add_material'), style: TextStyle(fontSize: 10, letterSpacing: 2, color: t.muted)),
               const SizedBox(height: 10),
               TextField(
-                controller: subjCtrl,
+                controller: _subjCtrl,
+                style: TextStyle(color: t.text, fontSize: 13),
                 decoration: InputDecoration(
-                  hintText: tr('Предмет (например, Химия)', 'Subject (e.g. Chemistry)'),
-                  border: const OutlineInputBorder(borderRadius: BorderRadius.zero),
-                  isDense: true,
+                  hintText: AppStrings.t(s.lang, 'subject'),
+                  hintStyle: TextStyle(color: t.muted, fontSize: 13),
+                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: t.border, width: 0.8)),
+                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: t.accentColor, width: 1)),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
               ),
               const SizedBox(height: 8),
               TextField(
-                controller: titleCtrl,
+                controller: _titleCtrl,
+                style: TextStyle(color: t.text, fontSize: 13),
                 decoration: InputDecoration(
-                  hintText: tr('Название учебника / PDF', 'Textbook / PDF title'),
-                  border: const OutlineInputBorder(borderRadius: BorderRadius.zero),
-                  isDense: true,
+                  hintText: AppStrings.t(s.lang, 'book_title'),
+                  hintStyle: TextStyle(color: t.muted, fontSize: 13),
+                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: t.border, width: 0.8)),
+                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: t.accentColor, width: 1)),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
               ),
               const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: accentColor,
-                    foregroundColor: accentFg,
-                    shape: const RoundedRectangleBorder(),
+              Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      onTap: _pickFile,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 10),
+                        decoration: BoxDecoration(border: Border.all(color: t.border, width: 0.8)),
+                        child: Text(
+                          _pickedName.isEmpty ? AppStrings.t(s.lang, 'pick_pdf') : _pickedName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11, color: _pickedName.isEmpty ? t.muted : t.accentColor),
+                        ),
+                      ),
+                    ),
                   ),
-                  onPressed: () {
-                    if (subjCtrl.text.trim().isEmpty || titleCtrl.text.trim().isEmpty) return;
-                    triggerHaptic();
-                    setState(() {
-                      library.insert(0, {
-                        'subject': subjCtrl.text.trim(),
-                        'title': titleCtrl.text.trim(),
-                        'file': '${titleCtrl.text.trim().toLowerCase().replaceAll(' ', '_')}.pdf',
-                      });
-                    });
-                  },
-                  child: Text(tr('ПРИКРЕПИТЬ И СОХРАНИТЬ', 'ATTACH & SAVE'), style: const TextStyle(letterSpacing: 1.5, fontSize: 11)),
-                ),
+                  const SizedBox(width: 8),
+                  InkWell(
+                    onTap: _saveDoc,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 18),
+                      color: t.accentColor,
+                      child: Text(
+                        AppStrings.t(s.lang, 'save').toUpperCase(),
+                        style: TextStyle(fontSize: 11, letterSpacing: 1.5, color: t.accentForeground, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
         ),
-        ...library.asMap().entries.map((entry) {
-          final idx = entry.key;
-          final item = entry.value;
-          return Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: borderColor, width: 0.9)),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(item['subject']!.toUpperCase(), style: TextStyle(fontSize: 10, letterSpacing: 1.8, color: mutedColor)),
-                      const SizedBox(height: 3),
-                      Text(item['title']!, style: TextStyle(fontFamily: 'Georgia', fontSize: 16, color: textColor)),
-                      Text(item['file']!, style: TextStyle(fontSize: 11, color: accentColor)),
-                    ],
-                  ),
+        Divider(height: 0.8, thickness: 0.8, color: t.border),
+        ...s.library.map((doc) => InkWell(
+              onTap: () => _openDoc(doc),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border, width: 0.8))),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(doc.subject.toUpperCase(), style: TextStyle(fontSize: 10, letterSpacing: 1.8, color: t.accentColor)),
+                          const SizedBox(height: 3),
+                          Text(doc.title, style: TextStyle(fontFamily: 'Georgia', fontSize: 16, color: t.text)),
+                          if (doc.fileName.isNotEmpty)
+                            Text(doc.fileName, style: TextStyle(fontSize: 11, color: t.muted)),
+                        ],
+                      ),
+                    ),
+                    if (doc.filePath.isNotEmpty)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(border: Border.all(color: t.border, width: 0.8)),
+                        child: Text(AppStrings.t(s.lang, 'open_pdf').toUpperCase(), style: TextStyle(fontSize: 10, letterSpacing: 1.2, color: t.text)),
+                      ),
+                    IconButton(
+                      icon: Icon(Icons.close, size: 18, color: t.muted),
+                      onPressed: () {
+                        s.buzz();
+                        s.library.removeWhere((e) => e.id == doc.id);
+                        s.save();
+                      },
+                    ),
+                  ],
                 ),
-                IconButton(
-                  icon: Icon(Icons.close, size: 18, color: mutedColor),
-                  onPressed: () {
-                    triggerHaptic();
-                    setState(() => library.removeAt(idx));
-                  },
-                ),
-              ],
-            ),
-          );
-        }),
+              ),
+            )),
       ],
     );
   }
+}
 
-  // ==================== 3. GRADES ====================
-  Widget _buildGradesTab(BuildContext ctx) {
-    final list = subjects[gradePeriod]!;
-    double weightedSum = 0;
-    int weightTotal = 0;
-    int countAll = 0, count5 = 0, count4 = 0;
+class InAppPdfReaderScreen extends StatefulWidget {
+  final LibraryDoc doc;
+  final LuxuryThemeData theme;
+  const InAppPdfReaderScreen({super.key, required this.doc, required this.theme});
+  @override
+  State<InAppPdfReaderScreen> createState() => _InAppPdfReaderScreenState();
+}
 
-    for (final s in list) {
-      for (final g in (s['grades'] as List)) {
-        final v = g['v'] as int;
-        final w = g['w'] as int;
-        weightedSum += v * w;
-        weightTotal += w;
+class _InAppPdfReaderScreenState extends State<InAppPdfReaderScreen> {
+  final PdfViewerController _controller = PdfViewerController();
+  int _page = 1;
+  int _totalPages = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = widget.theme;
+    return Scaffold(
+      backgroundColor: t.bg,
+      appBar: AppBar(
+        backgroundColor: t.bg,
+        elevation: 0,
+        iconTheme: IconThemeData(color: t.text),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(0.8),
+          child: Container(height: 0.8, color: t.border),
+        ),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${widget.doc.subject.toUpperCase()} • $_page / $_totalPages',
+              style: TextStyle(fontSize: 9, letterSpacing: 1.8, color: t.accentColor),
+            ),
+            Text(
+              widget.doc.title,
+              style: TextStyle(fontFamily: 'Georgia', fontSize: 16, color: t.text),
+            ),
+          ],
+        ),
+      ),
+      body: PdfViewer.file(
+        widget.doc.filePath,
+        controller: _controller,
+        params: PdfViewerParams(
+          backgroundColor: t.surface,
+          onViewerReady: (document, controller) {
+            setState(() => _totalPages = document.pages.length);
+          },
+          onPageChanged: (pageNumber) {
+            if (pageNumber != null) setState(() => _page = pageNumber);
+          },
+        ),
+      ),
+    );
+  }
+}
+class GradesScreen extends StatefulWidget {
+  final AppState state;
+  const GradesScreen({super.key, required this.state});
+  @override
+  State<GradesScreen> createState() => _GradesScreenState();
+}
+
+class _GradesScreenState extends State<GradesScreen> {
+  String _period = 'h1';
+  final _subjCtrl = TextEditingController();
+
+  void _addSubject() {
+    final s = widget.state;
+    final name = _subjCtrl.text.trim();
+    if (name.isEmpty) return;
+    s.buzz();
+    s.gradePeriods[_period]!.add(
+      SubjectGradeItem(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        name: name,
+        marks: [],
+      ),
+    );
+    _subjCtrl.clear();
+    s.save();
+  }
+
+  Future<void> _addMarkDialog(SubjectGradeItem subj) async {
+    final s = widget.state;
+    final t = s.theme;
+    s.buzz();
+    int val = 5;
+    int weight = 1;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          backgroundColor: t.bg,
+          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+          title: Text(subj.name, style: TextStyle(fontFamily: 'Georgia', color: t.text)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Оценка:', style: TextStyle(fontSize: 11, color: t.muted)),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [2, 3, 4, 5].map((v) {
+                  final sel = val == v;
+                  return InkWell(
+                    onTap: () => setD(() => val = v),
+                    child: Container(
+                      width: 44,
+                      height: 40,
+                      alignment: Alignment.center,
+                      color: sel ? t.accentColor : t.surface,
+                      child: Text('$v', style: TextStyle(fontFamily: 'Georgia', fontSize: 18, color: sel ? t.accentForeground : t.text)),
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 14),
+              Text('Коэффициент (вес):', style: TextStyle(fontSize: 11, color: t.muted)),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [1, 2, 3, 4, 5].map((w) {
+                  final sel = weight == w;
+                  return InkWell(
+                    onTap: () => setD(() => weight = w),
+                    child: Container(
+                      width: 38,
+                      height: 36,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: sel ? t.accentColor : Colors.transparent,
+                        border: Border.all(color: t.border, width: 0.8),
+                      ),
+                      child: Text('×$w', style: TextStyle(fontSize: 12, color: sel ? t.accentForeground : t.text)),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
+            TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Добавить')),
+          ],
+        ),
+      ),
+    );
+    if (ok == true) {
+      s.buzz(true);
+      subj.marks.add(WeightedMark(val, weight));
+      s.save();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.state;
+    final t = s.theme;
+    final list = s.gradePeriods[_period]!;
+
+    int totalW = 0;
+    int weightedSum = 0;
+    int countAll = 0;
+    int count5 = 0;
+    int count4 = 0;
+
+    for (final subj in list) {
+      for (final m in subj.marks) {
+        weightedSum += m.value * m.weight;
+        totalW += m.weight;
         countAll++;
-        if (v == 5) count5++;
-        if (v == 4) count4++;
+        if (m.value == 5) count5++;
+        if (m.value == 4) count4++;
       }
     }
-    final overallGpa = weightTotal == 0 ? '0.00' : (weightedSum / weightTotal).toStringAsFixed(2);
+    final overallGpa = totalW == 0 ? 0.0 : weightedSum / totalW;
 
     return ListView(
       children: [
-        // Period Tabs
         Row(
           children: [
-            _periodBtn('h1', tr('1 ПОЛУГОДИЕ', '1ST SEM')),
-            _periodBtn('h2', tr('2 ПОЛУГОДИЕ', '2ND SEM')),
-            _periodBtn('year', tr('ГОД', 'YEAR')),
+            _periodBtn('h1', AppStrings.t(s.lang, 'h1'), t, s),
+            _periodBtn('h2', AppStrings.t(s.lang, 'h2'), t, s),
+            _periodBtn('year', AppStrings.t(s.lang, 'year'), t, s),
           ],
         ),
-        // GPA Hero Card
         Container(
-          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: borderColor, width: 0.9))),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border, width: 0.8))),
           child: Row(
             children: [
               Expanded(
-                flex: 3,
+                flex: 5,
                 child: Container(
                   padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(border: Border(right: BorderSide(color: borderColor, width: 0.9))),
+                  decoration: BoxDecoration(border: Border(right: BorderSide(color: t.border, width: 0.8))),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(tr('ОБЩИЙ СРЕДНИЙ БАЛЛ', 'OVERALL GPA'), style: TextStyle(fontSize: 9.5, letterSpacing: 1.8, color: mutedColor)),
+                      Text(AppStrings.t(s.lang, 'gpa_title'), style: TextStyle(fontSize: 9, letterSpacing: 1.8, color: t.muted)),
                       const SizedBox(height: 6),
-                      Text(overallGpa, style: TextStyle(fontFamily: 'Georgia', fontSize: 42, color: textColor)),
+                      Text(overallGpa.toStringAsFixed(2), style: TextStyle(fontFamily: 'Georgia', fontSize: 42, color: t.text)),
                     ],
                   ),
                 ),
               ),
               Expanded(
-                flex: 2,
+                flex: 4,
                 child: Padding(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.all(16),
                   child: Column(
                     children: [
-                      _statLine(tr('Всего', 'Total'), '$countAll'),
-                      _statLine(tr('Пятёрок (5)', 'Fives (5)'), '$count5'),
-                      _statLine(tr('Четвёрок (4)', 'Fours (4)'), '$count4'),
+                      _statLine(AppStrings.t(s.lang, 'total_marks'), '$countAll', t),
+                      const SizedBox(height: 8),
+                      _statLine(AppStrings.t(s.lang, 'fives'), '$count5', t),
+                      const SizedBox(height: 8),
+                      _statLine(AppStrings.t(s.lang, 'fours'), '$count4', t),
                     ],
                   ),
                 ),
@@ -668,335 +1378,176 @@ class _AnytimeAppState extends State<AnytimeApp> {
             ],
           ),
         ),
-        // Add subject button
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: borderColor, width: 0.9))),
-          child: OutlinedButton(
-            style: OutlinedButton.styleFrom(
-              side: BorderSide(color: borderColor),
-              shape: const RoundedRectangleBorder(),
-            ),
-            onPressed: () => _promptAddSubject(ctx),
-            child: Text(tr('+ ДОБАВИТЬ ПРЕДМЕТ', '+ ADD SUBJECT'), style: TextStyle(fontSize: 11, letterSpacing: 1.5, color: textColor)),
+        Padding(
+          padding: const EdgeInsets.all(20),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _subjCtrl,
+                  style: TextStyle(color: t.text, fontSize: 13),
+                  decoration: InputDecoration(
+                    hintText: AppStrings.t(s.lang, 'subject'),
+                    hintStyle: TextStyle(color: t.muted, fontSize: 13),
+                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: t.border, width: 0.8)),
+                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: t.accentColor, width: 1)),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              InkWell(
+                onTap: _addSubject,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(border: Border.all(color: t.border, width: 0.8)),
+                  child: Text(AppStrings.t(s.lang, 'add_subject').toUpperCase(), style: TextStyle(fontSize: 10, letterSpacing: 1.3, color: t.text)),
+                ),
+              ),
+            ],
           ),
         ),
-        // Subject List
-        ...list.map((s) {
-          final grades = s['grades'] as List;
-          double sSum = 0;
-          int sW = 0;
-          for (final g in grades) {
-            sSum += (g['v'] as int) * (g['w'] as int);
-            sW += (g['w'] as int);
-          }
-          final sAvg = sW == 0 ? '—' : (sSum / sW).toStringAsFixed(2);
-
+        Divider(height: 0.8, thickness: 0.8, color: t.border),
+        ...list.map((subj) => Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border, width: 0.8))),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(child: Text(subj.name, style: TextStyle(fontFamily: 'Georgia', fontSize: 17, color: t.text))),
+                      Text(
+                        subj.marks.isEmpty ? '—' : subj.average.toStringAsFixed(2),
+                        style: TextStyle(fontFamily: 'Georgia', fontSize: 19, color: t.accentColor, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(width: 10),
+                      InkWell(
+                        onTap: () => _addMarkDialog(subj),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(border: Border.all(color: t.border, width: 0.8)),
+                          child: Text('+ ОЦЕНКА', style: TextStyle(fontSize: 9, letterSpacing: 1.2, color: t.text)),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (subj.marks.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: List.generate(subj.marks.length, (idx) {
+                        final m = subj.marks[idx];
+                        return InkWell(
+                          onLongPress: () {
+                            s.buzz();
+                            subj.marks.removeAt(idx);
+                            s.save();
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(border: Border.all(color: t.border, width: 0.8)),
+                            child: Text('${m.value} ×${m.weight}', style: TextStyle(fontSize: 12, color: t.text)),
+                          ),
+                        );
+                      }),
+                    ),
+                  ],
+                ],
           return Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: borderColor, width: 0.9))),
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border, width: 0.8))),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(s['name'], style: TextStyle(fontFamily: 'Georgia', fontSize: 17, color: textColor)),
-                    Row(
-                      children: [
-                        Text(sAvg, style: TextStyle(fontFamily: 'Georgia', fontSize: 18, fontWeight: FontWeight.bold, color: accentColor)),
-                        const SizedBox(width: 10),
-                        OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            side: BorderSide(color: borderColor),
-                            shape: const RoundedRectangleBorder(),
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          ),
-                          onPressed: () => _promptAddGrade(ctx, s),
-                          child: Text('+ Оценка', style: TextStyle(fontSize: 11, color: textColor)),
-                        ),
-                      ],
-                    ),
+                    Text('${sec.toUpperCase()} (${secTasks.length})', style: TextStyle(fontSize: 11, letterSpacing: 2, fontWeight: FontWeight.bold, color: t.text)),
+                    if (s.taskSections.length > 1)
+                      InkWell(
+                        onTap: () {
+                          s.buzz();
+                          s.taskSections.remove(sec);
+                          s.save();
+                        },
+                        child: Icon(Icons.close, size: 15, color: t.muted),
+                      ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: grades.asMap().entries.map((ge) {
-                    return InkWell(
-                      onTap: () {
-                        triggerHaptic();
-                        setState(() => grades.removeAt(ge.key));
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(border: Border.all(color: borderColor)),
-                        child: Text(
-                          '${ge.value['v']} ×${ge.value['w']}',
-                          style: TextStyle(fontSize: 12, color: textColor),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ],
-            ),
-          );
-        }),
-      ],
-    );
-  }
-
-  Widget _periodBtn(String key, String label) {
-    final active = gradePeriod == key;
-    return Expanded(
-      child: InkWell(
-        onTap: () {
-          triggerHaptic();
-          setState(() => gradePeriod = key);
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(
-            color: active ? accentColor : bgColor,
-            border: Border(
-              right: BorderSide(color: borderColor, width: 0.9),
-              bottom: BorderSide(color: borderColor, width: 0.9),
-            ),
-          ),
-          child: Center(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 10.5,
-                letterSpacing: 1.4,
-                fontWeight: active ? FontWeight.bold : FontWeight.normal,
-                color: active ? accentFg : mutedColor,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _statLine(String label, String val) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label, style: TextStyle(fontSize: 11.5, color: mutedColor)),
-          Text(val, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: textColor)),
-        ],
-      ),
-    );
-  }
-
-  void _promptAddSubject(BuildContext ctx) {
-    final ctrl = TextEditingController();
-    showDialog(
-      context: ctx,
-      builder: (_) => AlertDialog(
-        backgroundColor: bgColor,
-        shape: const RoundedRectangleBorder(),
-        title: Text(tr('Новый предмет', 'New Subject'), style: TextStyle(fontFamily: 'Georgia', color: textColor)),
-        content: TextField(controller: ctrl, autofocus: true),
-        actions: [
-          TextButton(
-            onPressed: () {
-              if (ctrl.text.trim().isNotEmpty) {
-                setState(() => subjects[gradePeriod]!.add({'name': ctrl.text.trim(), 'grades': <Map<String, int>>[]}));
-              }
-              Navigator.pop(ctx);
-            },
-            child: Text(tr('Добавить', 'Add'), style: TextStyle(color: accentColor)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _promptAddGrade(BuildContext ctx, Map<String, dynamic> subj) {
-    int val = 5;
-    int weight = 1;
-    showDialog(
-      context: ctx,
-      builder: (_) => StatefulBuilder(
-        builder: (context, setDlgState) => AlertDialog(
-          backgroundColor: bgColor,
-          shape: const RoundedRectangleBorder(),
-          title: Text(subj['name'], style: TextStyle(fontFamily: 'Georgia', color: textColor)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(tr('Оценка:', 'Grade:'), style: TextStyle(color: textColor)),
-                  DropdownButton<int>(
-                    value: val,
-                    dropdownColor: bgColor,
-                    items: [5, 4, 3, 2].map((e) => DropdownMenuItem(value: e, child: Text('$e'))).toList(),
-                    onChanged: (v) => setDlgState(() => val = v!),
-                  ),
-                ],
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(tr('Коэффициент:', 'Weight:'), style: TextStyle(color: textColor)),
-                  DropdownButton<int>(
-                    value: weight,
-                    dropdownColor: bgColor,
-                    items: [1, 2, 3, 4, 5].map((e) => DropdownMenuItem(value: e, child: Text('×$e'))).toList(),
-                    onChanged: (w) => setDlgState(() => weight = w!),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                triggerHaptic();
-                setState(() => (subj['grades'] as List).add({'v': val, 'w': weight}));
-                Navigator.pop(ctx);
-              },
-              child: Text(tr('Сохранить', 'Save'), style: TextStyle(color: accentColor)),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ==================== 4. TASKS ====================
-  Widget _buildTasksTab(BuildContext ctx) {
-    final filtered = tasks
-        .where((t) => selectedCategory == 'Все' || t['cat'] == selectedCategory)
-        .toList()
-      ..sort((a, b) => (a['prio'] as int).compareTo(b['prio'] as int));
-
-    return ListView(
-      children: [
-        // Category chips
-        Container(
-          height: 48,
-          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: borderColor, width: 0.9))),
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            children: categories.map((c) {
-              final active = selectedCategory == c;
-              return Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: InkWell(
-                  onTap: () {
-                    triggerHaptic();
-                    setState(() => selectedCategory = c);
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: active ? accentColor : Colors.transparent,
-                      border: Border.all(color: active ? accentColor : borderColor),
-                    ),
-                    child: Text(
-                      c.toUpperCase(),
-                      style: TextStyle(fontSize: 10, letterSpacing: 1.2, color: active ? accentFg : textColor),
-                    ),
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-        ),
-        // Add task button bar
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: borderColor, width: 0.9))),
-          child: Row(
-            children: [
-              Expanded(
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: accentColor,
-                    foregroundColor: accentFg,
-                    shape: const RoundedRectangleBorder(),
-                  ),
-                  onPressed: () => _promptAddTask(ctx),
-                  child: Text(tr('+ НОВАЯ ЗАДАЧА', '+ NEW TASK'), style: const TextStyle(fontSize: 11, letterSpacing: 1.5)),
-                ),
-              ),
-            ],
-          ),
-        ),
-        // Task items
-        ...filtered.map((t) {
-          final prio = t['prio'] as int;
-          final prioColor = prio == 1
-              ? Colors.red.shade700
-              : prio == 2
-                  ? const Color(0xFFC9A978)
-                  : prio == 3
-                      ? Colors.blue.shade600
-                      : mutedColor;
-          final subs = t['subtasks'] as List;
-
-          return Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: borderColor, width: 0.9))),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                InkWell(
-                  onTap: () {
-                    triggerHaptic(true);
-                    setState(() {
-                      tasks.remove(t);
-                      t['doneAt'] = _fmtDate(DateTime.now());
-                      archivedTasks.insert(0, t);
-                    });
-                  },
-                  child: Container(
-                    width: 19,
-                    height: 19,
-                    margin: const EdgeInsets.only(top: 2, right: 12),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: prioColor, width: 1.6),
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(t['title'], style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500, color: textColor)),
-                      const SizedBox(height: 3),
-                      Text(
-                        'P$prio • ${t['cat']} • ${t['date']} ${t['time']}',
-                        style: TextStyle(fontSize: 10, letterSpacing: 1.2, color: mutedColor),
-                      ),
-                      ...subs.map((st) => InkWell(
+                const SizedBox(height: 10),
+                ...secTasks.map((task) => Container(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border, width: 0.6))),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          InkWell(
                             onTap: () {
-                              triggerHaptic();
-                              setState(() => st['done'] = !st['done']);
+                              s.buzz(true);
+                              task.completedAt = DateFormat('yyyy-MM-dd').format(DateTime.now());
+                              s.tasks.removeWhere((e) => e.id == task.id);
+                              s.archivedTasks.insert(0, task);
+                              s.save();
                             },
-                            child: Padding(
-                              padding: const EdgeInsets.only(top: 5),
-                              child: Text(
-                                '${st['done'] ? '☑' : '☐'}  ${st['text']}',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: mutedColor,
-                                  decoration: st['done'] ? TextDecoration.lineThrough : null,
+                            child: Container(
+                              width: 18,
+                              height: 18,
+                              margin: const EdgeInsets.only(top: 2, right: 12),
+                              decoration: BoxDecoration(
+                                border: Border.all(
+                                  color: task.priority == 1
+                                      ? const Color(0xFFB91C1C)
+                                      : (task.priority == 2 ? const Color(0xFFC9A978) : t.text),
+                                  width: 1.5,
                                 ),
                               ),
                             ),
-                          )),
-                    ],
+                          ),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(task.title, style: TextStyle(fontSize: 14, color: t.text)),
+                                const SizedBox(height: 3),
+                                Text(
+                                  'P${task.priority}${task.dueDate != null ? ' • ${task.dueDate}' : ''}${task.remindTime != null ? ' ${task.remindTime}' : ''}',
+                                  style: TextStyle(fontSize: 10, letterSpacing: 1.2, color: t.accentColor),
+                                ),
+                                ...task.subtasks.map((st) => InkWell(
+                                      onTap: () {
+                                        s.buzz();
+                                        st.done = !st.done;
+                                        s.save();
+                                      },
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(top: 4),
+                                        child: Text(
+                                          '${st.done ? '☑' : '☐'} ${st.title}',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: t.muted,
+                                            decoration: st.done ? TextDecoration.lineThrough : null,
+                                          ),
+                                        ),
+                                      ),
+                                    )),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    )),
+                const SizedBox(height: 10),
+                InkWell(
+                  onTap: () => _addTaskInSectionDialog(sec),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Text(
+                      AppStrings.t(s.lang, 'add_task_in'),
+                      style: TextStyle(fontSize: 12, color: t.accentColor, fontWeight: FontWeight.w500),
+                    ),
                   ),
                 ),
               ],
@@ -1006,146 +1557,97 @@ class _AnytimeAppState extends State<AnytimeApp> {
       ],
     );
   }
+}
+class CalendarScreen extends StatefulWidget {
+  final AppState state;
+  const CalendarScreen({super.key, required this.state});
+  @override
+  State<CalendarScreen> createState() => _CalendarScreenState();
+}
 
-  void _promptAddTask(BuildContext ctx) {
-    final titleCtrl = TextEditingController();
-    final subCtrl = TextEditingController();
-    String cat = categories.length > 1 ? categories[1] : 'Повседневные';
-    int prio = 2;
+class _CalendarScreenState extends State<CalendarScreen> {
+  DateTime _focusedMonth = DateTime(DateTime.now().year, DateTime.now().month);
+  String _selectedDay = DateFormat('yyyy-MM-dd').format(DateTime.now());
+  final _eventCtrl = TextEditingController();
 
-    showDialog(
-      context: ctx,
-      builder: (_) => StatefulBuilder(
-        builder: (context, setDlgState) => AlertDialog(
-          backgroundColor: bgColor,
-          shape: const RoundedRectangleBorder(),
-          title: Text(tr('Новая задача', 'New Task'), style: TextStyle(fontFamily: 'Georgia', color: textColor)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: titleCtrl,
-                decoration: InputDecoration(hintText: tr('Название задачи', 'Task title')),
-              ),
-              const SizedBox(height: 8),
-              DropdownButton<int>(
-                isExpanded: true,
-                value: prio,
-                dropdownColor: bgColor,
-                items: [1, 2, 3, 4].map((p) => DropdownMenuItem(value: p, child: Text('Priority P$p'))).toList(),
-                onChanged: (v) => setDlgState(() => prio = v!),
-              ),
-              DropdownButton<String>(
-                isExpanded: true,
-                value: cat,
-                dropdownColor: bgColor,
-                items: categories.where((c) => c != 'Все').map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-                onChanged: (v) => setDlgState(() => cat = v!),
-              ),
-              TextField(
-                controller: subCtrl,
-                decoration: InputDecoration(hintText: tr('Подзадачи через запятую', 'Subtasks comma-separated')),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                if (titleCtrl.text.trim().isNotEmpty) {
-                  triggerHaptic();
-                  final subs = subCtrl.text
-                      .split(',')
-                      .map((e) => e.trim())
-                      .where((e) => e.isNotEmpty)
-                      .map((e) => {'text': e, 'done': false})
-                      .toList();
-                  setState(() {
-                    tasks.add({
-                      'title': titleCtrl.text.trim(),
-                      'cat': cat,
-                      'prio': prio,
-                      'date': _fmtDate(DateTime.now()),
-                      'time': '19:00',
-                      'subtasks': subs,
-                    });
-                  });
-                }
-                Navigator.pop(ctx);
-              },
-              child: Text(tr('Добавить', 'Add'), style: TextStyle(color: accentColor)),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  static const _palette = [
+    Color(0xFF721827), // Бордо
+    Color(0xFFC9A978), // Шампань
+    Color(0xFF4A2E22), // Тёмный шоколад
+    Color(0xFF4B5335), // Оливковый
+    Color(0xFF1D2939), // Ночной синий
+  ];
 
-  // ==================== 5. CALENDAR ====================
-  Widget _buildCalendarTab(BuildContext ctx) {
-    final daysInMonth = DateTime(focusedMonth.year, focusedMonth.month + 1, 0).day;
-    final firstWeekday = (DateTime(focusedMonth.year, focusedMonth.month, 1).weekday + 6) % 7;
-    final palette = [
-      const Color(0xFF721827), // Bordeaux
-      const Color(0xFFC9A978), // Champagne
-      const Color(0xFF4A2E22), // Chocolate
-      const Color(0xFF4B5335), // Olive
-      const Color(0xFF1D2939), // Midnight Blue
-    ];
-    final events = dayEvents[selectedDayKey] ?? [];
-    final eventCtrl = TextEditingController();
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.state;
+    final t = s.theme;
+    final monthTitle = DateFormat('MMMM yyyy', s.lang).format(_focusedMonth).toUpperCase();
+    final daysInMonth = DateUtils.getDaysInMonth(_focusedMonth.year, _focusedMonth.month);
+    final firstWeekday = DateTime(_focusedMonth.year, _focusedMonth.month, 1).weekday; // 1..7
+    final leadingEmpty = firstWeekday - 1;
+    final totalCells = leadingEmpty + daysInMonth;
+    final dayEvents = s.calEvents[_selectedDay] ?? [];
 
     return ListView(
       children: [
-        // Month Switcher
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: borderColor, width: 0.9))),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              IconButton(
-                icon: Icon(Icons.arrow_back, size: 18, color: textColor),
-                onPressed: () => setState(() => focusedMonth = DateTime(focusedMonth.year, focusedMonth.month - 1)),
+              InkWell(
+                onTap: () {
+                  s.buzz();
+                  setState(() => _focusedMonth = DateTime(_focusedMonth.year, _focusedMonth.month - 1));
+                },
+                child: Padding(padding: const EdgeInsets.all(6), child: Text('←', style: TextStyle(color: t.text, fontSize: 16))),
               ),
-              Text(
-                '${focusedMonth.year} • ${focusedMonth.month.toString().padLeft(2, '0')}',
-                style: TextStyle(fontFamily: 'Georgia', fontSize: 18, color: textColor),
-              ),
-              IconButton(
-                icon: Icon(Icons.arrow_forward, size: 18, color: textColor),
-                onPressed: () => setState(() => focusedMonth = DateTime(focusedMonth.year, focusedMonth.month + 1)),
+              Text(monthTitle, style: TextStyle(fontFamily: 'Georgia', fontSize: 16, letterSpacing: 1.5, color: t.text)),
+              InkWell(
+                onTap: () {
+                  s.buzz();
+                  setState(() => _focusedMonth = DateTime(_focusedMonth.year, _focusedMonth.month + 1));
+                },
+                child: Padding(padding: const EdgeInsets.all(6), child: Text('→', style: TextStyle(color: t.text, fontSize: 16))),
               ),
             ],
           ),
         ),
-        // Square Grid
         GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
+          itemCount: totalCells,
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7),
-          itemCount: firstWeekday + daysInMonth,
-          itemBuilder: (_, idx) {
-            if (idx < firstWeekday) {
-              return Container(decoration: BoxDecoration(border: Border.all(color: borderColor, width: 0.4)));
+          itemBuilder: (ctx, idx) {
+            if (idx < leadingEmpty) {
+              return Container(
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(color: t.border, width: 0.6),
+                    right: BorderSide(color: t.border, width: 0.6),
+                  ),
+                ),
+              );
             }
-            final day = idx - firstWeekday + 1;
-            final key = _fmtDate(DateTime(focusedMonth.year, focusedMonth.month, day));
-            final fill = dayColors[key];
-            final hasEv = (dayEvents[key] ?? []).isNotEmpty;
-            final isSel = key == selectedDayKey;
+            final dayNum = idx - leadingEmpty + 1;
+            final key = '${_focusedMonth.year}-${_focusedMonth.month.toString().padLeft(2, '0')}-${dayNum.toString().padLeft(2, '0')}';
+            final colorVal = s.calDayColors[key];
+            final hasEvents = (s.calEvents[key] ?? []).isNotEmpty;
+            final isSel = key == _selectedDay;
 
             return InkWell(
               onTap: () {
-                triggerHaptic();
-                setState(() => selectedDayKey = key);
+                s.buzz();
+                setState(() => _selectedDay = key);
               },
               child: Container(
                 padding: const EdgeInsets.all(5),
                 decoration: BoxDecoration(
-                  color: fill ?? Colors.transparent,
+                  color: colorVal != null ? Color(colorVal) : Colors.transparent,
                   border: Border.all(
-                    color: isSel ? accentColor : borderColor,
-                    width: isSel ? 1.8 : 0.4,
+                    color: isSel ? t.accentColor : t.border,
+                    width: isSel ? 1.8 : 0.6,
                   ),
                 ),
                 child: Column(
@@ -1153,14 +1655,14 @@ class _AnytimeAppState extends State<AnytimeApp> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '$day',
+                      '$dayNum',
                       style: TextStyle(
                         fontFamily: 'Georgia',
-                        fontSize: 12.5,
-                        color: fill != null ? const Color(0xFFF7F3EE) : textColor,
+                        fontSize: 12,
+                        color: colorVal != null ? const Color(0xFFF7F3EE) : t.text,
                       ),
                     ),
-                    if (hasEv)
+                    if (hasEvents)
                       Align(
                         alignment: Alignment.bottomRight,
                         child: Container(
@@ -1168,7 +1670,7 @@ class _AnytimeAppState extends State<AnytimeApp> {
                           height: 5,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: fill != null ? const Color(0xFFF7F3EE) : accentColor,
+                            color: colorVal != null ? const Color(0xFFF7F3EE) : t.accentColor,
                           ),
                         ),
                       ),
@@ -1178,7 +1680,6 @@ class _AnytimeAppState extends State<AnytimeApp> {
             );
           },
         ),
-        // Day Palette & Events
         Padding(
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -1187,27 +1688,32 @@ class _AnytimeAppState extends State<AnytimeApp> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(selectedDayKey, style: TextStyle(fontSize: 11, letterSpacing: 1.8, color: mutedColor)),
+                  Text(_selectedDay, style: TextStyle(fontSize: 11, letterSpacing: 1.8, color: t.muted)),
                   Row(
                     children: [
                       InkWell(
-                        onTap: () => setState(() => dayColors.remove(selectedDayKey)),
+                        onTap: () {
+                          s.buzz();
+                          s.calDayColors.remove(_selectedDay);
+                          s.save();
+                        },
                         child: Container(
-                          width: 22,
-                          height: 22,
+                          width: 24,
+                          height: 24,
                           margin: const EdgeInsets.only(right: 6),
-                          decoration: BoxDecoration(border: Border.all(color: borderColor)),
-                          child: Center(child: Text('×', style: TextStyle(color: textColor, fontSize: 12))),
+                          decoration: BoxDecoration(border: Border.all(color: t.border, width: 0.8)),
+                          child: Icon(Icons.close, size: 14, color: t.muted),
                         ),
                       ),
-                      ...palette.map((c) => InkWell(
+                      ..._palette.map((c) => InkWell(
                             onTap: () {
-                              triggerHaptic();
-                              setState(() => dayColors[selectedDayKey] = c);
+                              s.buzz(true);
+                              s.calDayColors[_selectedDay] = c.toARGB32();
+                              s.save();
                             },
                             child: Container(
-                              width: 22,
-                              height: 22,
+                              width: 24,
+                              height: 24,
                               margin: const EdgeInsets.only(left: 5),
                               color: c,
                             ),
@@ -1216,41 +1722,57 @@ class _AnytimeAppState extends State<AnytimeApp> {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               Row(
                 children: [
                   Expanded(
                     child: TextField(
-                      controller: eventCtrl,
+                      controller: _eventCtrl,
+                      style: TextStyle(color: t.text, fontSize: 13),
                       decoration: InputDecoration(
-                        hintText: tr('Записать встречу или дело...', 'Add event or meeting...'),
-                        border: const OutlineInputBorder(borderRadius: BorderRadius.zero),
-                        isDense: true,
+                        hintText: 'Событие или встреча...',
+                        hintStyle: TextStyle(color: t.muted, fontSize: 13),
+                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: t.border, width: 0.8)),
+                        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: t.accentColor, width: 1)),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: accentColor,
-                      foregroundColor: accentFg,
-                      shape: const RoundedRectangleBorder(),
-                    ),
-                    onPressed: () {
-                      if (eventCtrl.text.trim().isEmpty) return;
-                      triggerHaptic();
-                      setState(() {
-                        dayEvents.putIfAbsent(selectedDayKey, () => []).add(eventCtrl.text.trim());
-                      });
+                  InkWell(
+                    onTap: () {
+                      if (_eventCtrl.text.trim().isEmpty) return;
+                      s.buzz();
+                      s.calEvents.putIfAbsent(_selectedDay, () => []).add(_eventCtrl.text.trim());
+                      _eventCtrl.clear();
+                      s.save();
                     },
-                    child: const Text('+'),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      color: t.accentColor,
+                      child: Text('ОК', style: TextStyle(fontSize: 11, color: t.accentForeground, fontWeight: FontWeight.bold)),
+                    ),
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
-              ...events.map((e) => Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 5),
-                    child: Text('•  $e', style: TextStyle(fontSize: 13.5, color: textColor)),
+              const SizedBox(height: 12),
+              ...List.generate(dayEvents.length, (i) => Container(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border, width: 0.8))),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(child: Text('• ${dayEvents[i]}', style: TextStyle(color: t.text, fontSize: 13))),
+                        InkWell(
+                          onTap: () {
+                            s.buzz();
+                            dayEvents.removeAt(i);
+                            s.save();
+                          },
+                          child: Icon(Icons.close, size: 16, color: t.muted),
+                        ),
+                      ],
+                    ),
                   )),
             ],
           ),
@@ -1258,138 +1780,464 @@ class _AnytimeAppState extends State<AnytimeApp> {
       ],
     );
   }
+}
+class SettingsScreen extends StatelessWidget {
+  final AppState state;
+  const SettingsScreen({super.key, required this.state});
 
-  // ==================== SETTINGS, STUDIO & ARCHIVE ====================
-  void _openSettingsSheet(BuildContext ctx) {
-    final total = tasks.length + archivedTasks.length;
-    final pct = total == 0 ? 0 : ((archivedTasks.length / total) * 100).round();
+  Future<void> _exportBackup(BuildContext context) async {
+    state.buzz();
+    final dir = await getTemporaryDirectory();
+    final file = File('${dir.path}/ANYTIME_backup.json');
+    await file.writeAsString(state.exportToJsonString());
+    await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], text: 'ANYTIME Backup'));
+  }
 
-    showModalBottomSheet(
-      context: ctx,
-      backgroundColor: bgColor,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(),
-      builder: (_) => StatefulBuilder(
-        builder: (context, setModal) => Padding(
-          padding: const EdgeInsets.all(20),
-          child: SingleChildScrollView(
-            child: Column(
+  Future<void> _importBackup(BuildContext context) async {
+    state.buzz();
+    final res = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['json']);
+    if (res != null && res.files.single.path != null) {
+      final raw = await File(res.files.single.path!).readAsString();
+      state.importFromJsonString(raw);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Данные успешно восстановлены')),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: state,
+      builder: (context, _) {
+        final t = state.theme;
+        return Scaffold(
+          backgroundColor: t.bg,
+          appBar: AppBar(
+            backgroundColor: t.bg,
+            elevation: 0,
+            iconTheme: IconThemeData(color: t.text),
+            bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(0.8),
+              child: Container(height: 0.8, color: t.border),
+            ),
+            title: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
               children: [
-                Text(tr('НАСТРОЙКИ И СТУДИЯ', 'SETTINGS & STUDIO'), style: TextStyle(fontFamily: 'Georgia', fontSize: 19, color: textColor)),
-                const Divider(height: 24),
-                Text(tr('6 ЛЮКСОВЫХ КОМБИНАЦИЙ', '6 LUXURY COMBINATIONS'), style: TextStyle(fontSize: 10, letterSpacing: 1.8, color: mutedColor)),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () {
-                          setState(() => isNoir = false);
-                          setModal(() {});
-                        },
-                        child: const Text('Alabaster'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () {
-                          setState(() => isNoir = true);
-                          setModal(() {});
-                        },
-                        child: const Text('Noir'),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () {
-                          setState(() => accentIndex = 0);
-                          setModal(() {});
-                        },
-                        child: Text(tr('Шампань', 'Champagne')),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () {
-                          setState(() => accentIndex = 1);
-                          setModal(() {});
-                        },
-                        child: Text(tr('Бордо', 'Bordeaux')),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () {
-                          setState(() => accentIndex = 2);
-                          setModal(() {});
-                        },
-                        child: Text(tr('Шоколад', 'Chocolate')),
-                      ),
-                    ),
-                  ],
-                ),
-                const Divider(height: 24),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () {
-                          setState(() => lang = lang == 'ru' ? 'en' : 'ru');
-                          setModal(() {});
-                        },
-                        child: Text('RU / EN (${lang.toUpperCase()})'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () {
-                          setState(() => hapticEnabled = !hapticEnabled);
-                          setModal(() {});
-                        },
-                        child: Text('Haptic: ${hapticEnabled ? "ON" : "OFF"}'),
-                      ),
-                    ),
-                  ],
-                ),
-                const Divider(height: 24),
-                Text(tr('ЕДИНЫЙ АРХИВ И СТАТИСТИКА', 'UNIFIED ARCHIVE & STATS'), style: TextStyle(fontSize: 10, letterSpacing: 1.8, color: mutedColor)),
-                const SizedBox(height: 6),
                 Text(
-                  tr('Выполнено: $pct% (${archivedTasks.length} из $total)', 'Completed: $pct% (${archivedTasks.length} of $total)'),
-                  style: TextStyle(fontFamily: 'Georgia', fontSize: 15, color: textColor),
+                  AppStrings.t(state.lang, 'settings'),
+                  style: TextStyle(fontFamily: 'Georgia', fontSize: 22, letterSpacing: 2, color: t.text),
                 ),
-                const Divider(height: 24),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(backgroundColor: accentColor, foregroundColor: accentFg, shape: const RoundedRectangleBorder()),
-                    onPressed: () {
-                      final backup = jsonEncode({'tasks': tasks.length, 'archived': archivedTasks.length});
-                      Clipboard.setData(ClipboardData(text: backup));
-                      Navigator.pop(ctx);
-                      ScaffoldMessenger.of(ctx).showSnackBar(
-                        SnackBar(content: Text(tr('Резервная копия скопирована в буфер обмена', 'Backup JSON copied to clipboard'))),
-                      );
-                    },
-                    child: Text(tr('ЭКСПОРТ РЕЗЕРВНОЙ КОПИИ', 'EXPORT BACKUP JSON')),
-                  ),
+                Text(
+                  'ANYTIME',
+                  style: TextStyle(fontSize: 9, letterSpacing: 2.5, color: t.accentColor),
                 ),
               ],
             ),
           ),
+          body: ListView(
+            children: [
+              // 1. 6 Luxury Combinations -> отдельный экран
+              InkWell(
+                onTap: () {
+                  state.buzz();
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => LuxuryCombinationsScreen(state: state)),
+                  );
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+                  decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border, width: 0.8))),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(AppStrings.t(state.lang, 'lux_combos'), style: TextStyle(fontFamily: 'Georgia', fontSize: 18, color: t.text)),
+                          const SizedBox(height: 4),
+                          Text(t.label(state.lang).toUpperCase(), style: TextStyle(fontSize: 10, letterSpacing: 1.6, color: t.accentColor)),
+                        ],
+                      ),
+                      Icon(Icons.arrow_forward_ios, size: 15, color: t.muted),
+                    ],
+                  ),
+                ),
+              ),
+
+              // 2. Language (RU / ENG)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border, width: 0.8))),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(AppStrings.t(state.lang, 'language'), style: TextStyle(fontFamily: 'Georgia', fontSize: 18, color: t.text)),
+                    Row(
+                      children: [
+                        _langChip('ru', 'RU', t),
+                        const SizedBox(width: 6),
+                        _langChip('en', 'ENG', t),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+
+              // 3. Вибрация
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border, width: 0.8))),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(AppStrings.t(state.lang, 'vibration'), style: TextStyle(fontFamily: 'Georgia', fontSize: 18, color: t.text)),
+                    InkWell(
+                      onTap: () {
+                        state.hapticEnabled = !state.hapticEnabled;
+                        state.buzz(true);
+                        state.save();
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: state.hapticEnabled ? t.accentColor : Colors.transparent,
+                          border: Border.all(color: t.border, width: 0.8),
+                        ),
+                        child: Text(
+                          state.hapticEnabled ? AppStrings.t(state.lang, 'on') : AppStrings.t(state.lang, 'off'),
+                          style: TextStyle(fontSize: 10, letterSpacing: 1.5, color: state.hapticEnabled ? t.accentForeground : t.muted, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // 4. Статистика и архив -> отдельный экран
+              InkWell(
+                onTap: () {
+                  state.buzz();
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => StatsArchiveScreen(state: state)),
+                  );
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+                  decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border, width: 0.8))),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(AppStrings.t(state.lang, 'stats_archive'), style: TextStyle(fontFamily: 'Georgia', fontSize: 18, color: t.text)),
+                          const SizedBox(height: 4),
+                          Text('АНАЛИТИКА ПРОГРЕССА И ИСТОРИЯ', style: TextStyle(fontSize: 10, letterSpacing: 1.5, color: t.muted)),
+                        ],
+                      ),
+                      Icon(Icons.arrow_forward_ios, size: 15, color: t.muted),
+                    ],
+                  ),
+                ),
+              ),
+
+              // 5. Данные
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(AppStrings.t(state.lang, 'data_sync'), style: TextStyle(fontFamily: 'Georgia', fontSize: 18, color: t.text)),
+                    const SizedBox(height: 4),
+                    Text('СИНХРОНИЗАЦИЯ И РЕЗЕРВНАЯ КОПИЯ JSON', style: TextStyle(fontSize: 10, letterSpacing: 1.5, color: t.muted)),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: InkWell(
+                            onTap: () => _exportBackup(context),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              color: t.accentColor,
+                              alignment: Alignment.center,
+                              child: Text(
+                                AppStrings.t(state.lang, 'export_btn').toUpperCase(),
+                                style: TextStyle(fontSize: 10, letterSpacing: 1.4, color: t.accentForeground, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: InkWell(
+                            onTap: () => _importBackup(context),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              decoration: BoxDecoration(border: Border.all(color: t.border, width: 0.8)),
+                              alignment: Alignment.center,
+                              child: Text(
+                                AppStrings.t(state.lang, 'import_btn').toUpperCase(),
+                                style: TextStyle(fontSize: 10, letterSpacing: 1.4, color: t.text),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _langChip(String code, String label, LuxuryThemeData t) {
+    final active = state.lang == code;
+    return InkWell(
+      onTap: () {
+        state.lang = code;
+        state.buzz();
+        state.save();
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: active ? t.accentColor : Colors.transparent,
+          border: Border.all(color: t.border, width: 0.8),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(fontSize: 10, letterSpacing: 1.4, color: active ? t.accentForeground : t.muted, fontWeight: FontWeight.bold),
         ),
       ),
     );
   }
+}
+
+class LuxuryCombinationsScreen extends StatelessWidget {
+  final AppState state;
+  const LuxuryCombinationsScreen({super.key, required this.state});
+
+  static const _combos = [
+    LuxuryThemeData(BaseMode.alabaster, AccentColorType.champagne),
+    LuxuryThemeData(BaseMode.alabaster, AccentColorType.bordeaux),
+    LuxuryThemeData(BaseMode.alabaster, AccentColorType.chocolate),
+    LuxuryThemeData(BaseMode.noir, AccentColorType.champagne),
+    LuxuryThemeData(BaseMode.noir, AccentColorType.bordeaux),
+    LuxuryThemeData(BaseMode.noir, AccentColorType.chocolate),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: state,
+      builder: (context, _) {
+        final t = state.theme;
+        return Scaffold(
+          backgroundColor: t.bg,
+          appBar: AppBar(
+            backgroundColor: t.bg,
+            elevation: 0,
+            iconTheme: IconThemeData(color: t.text),
+            bottom: PreferredSize(preferredSize: const Size.fromHeight(0.8), child: Container(height: 0.8, color: t.border)),
+            title: Text('6 LUXURY COMBINATIONS', style: TextStyle(fontFamily: 'Georgia', fontSize: 16, letterSpacing: 1.5, color: t.text)),
+          ),
+          body: ListView.builder(
+            itemCount: _combos.length,
+            itemBuilder: (ctx, idx) {
+              final combo = _combos[idx];
+              final isSelected = state.baseMode == combo.base && state.accentType == combo.accent;
+              return InkWell(
+                onTap: () {
+                  state.baseMode = combo.base;
+                  state.accentType = combo.accent;
+                  state.buzz(true);
+                  state.save();
+                },
+                child: Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: combo.bg,
+                    border: Border(bottom: BorderSide(color: t.border, width: 0.8)),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(width: 36, height: 36, color: combo.accentColor),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '0${idx + 1} • ${combo.base == BaseMode.alabaster ? 'DAY EDITION' : 'EVENING EDITION'}',
+                              style: TextStyle(fontSize: 9, letterSpacing: 2, color: combo.muted),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              combo.label(state.lang),
+                              style: TextStyle(fontFamily: 'Georgia', fontSize: 18, color: combo.text),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (isSelected)
+                        Icon(Icons.check, color: combo.accentColor, size: 22),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+}
+
+class StatsArchiveScreen extends StatelessWidget {
+  final AppState state;
+  const StatsArchiveScreen({super.key, required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = state.theme;
+    final activeCount = state.tasks.length;
+    final doneCount = state.archivedTasks.length;
+    final totalTasks = activeCount + doneCount;
+    final pct = totalTasks == 0 ? 0 : ((doneCount / totalTasks) * 100).round();
+
+    final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final pastEvents = <MapEntry<String, String>>[];
+    int totalEventsCount = 0;
+    state.calEvents.forEach((dateKey, list) {
+      totalEventsCount += list.length;
+      if (dateKey.compareTo(todayStr) < 0) {
+        for (final ev in list) {
+          pastEvents.add(MapEntry(dateKey, ev));
+        }
+      }
+    });
+
+    return Scaffold(
+      backgroundColor: t.bg,
+      appBar: AppBar(
+        backgroundColor: t.bg,
+        elevation: 0,
+        iconTheme: IconThemeData(color: t.text),
+        bottom: PreferredSize(preferredSize: const Size.fromHeight(0.8), child: Container(height: 0.8, color: t.border)),
+        title: Text('СТАТИСТИКА И АРХИВ', style: TextStyle(fontFamily: 'Georgia', fontSize: 17, letterSpacing: 1.4, color: t.text)),
+      ),
+      body: ListView(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border, width: 0.8))),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('ОБЩАЯ ЭФФЕКТИВНОСТЬ', style: TextStyle(fontSize: 10, letterSpacing: 2, color: t.muted)),
+                const SizedBox(height: 8),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text('$pct%', style: TextStyle(fontFamily: 'Georgia', fontSize: 48, color: t.accentColor, height: 1)),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        'Выполнено $doneCount из $totalTasks задач.\nВсего запланировано событий: $totalEventsCount.',
+                        style: TextStyle(fontSize: 12, color: t.text, height: 1.4),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: t.surface,
+                    border: Border(left: BorderSide(color: t.accentColor, width: 2.5)),
+                  ),
+                  child: Text(
+                    pct >= 60
+                        ? 'Безупречный результат: твоя дисциплина задаёт высочайший стандарт.'
+                        : 'Отличный темп: каждый закрытый пункт приближает тебя к большой цели.',
+                    style: TextStyle(fontFamily: 'Georgia', fontStyle: FontStyle.italic, fontSize: 14, color: t.text),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text('РАЗБИВКА ПО РАЗДЕЛАМ', style: TextStyle(fontSize: 10, letterSpacing: 2, color: t.muted)),
+                const SizedBox(height: 8),
+                ...state.taskSections.map((sec) {
+                  final secDone = state.archivedTasks.where((e) => e.section == sec).length;
+                  final secActive = state.tasks.where((e) => e.section == sec).length;
+                  final secTotal = secDone + secActive;
+                  final secPct = secTotal == 0 ? 0 : ((secDone / secTotal) * 100).round();
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(sec, style: TextStyle(fontSize: 13, color: t.text)),
+                        Text('$secDone / $secTotal ($secPct%)', style: TextStyle(fontFamily: 'Georgia', fontSize: 13, color: t.accentColor)),
+                      ],
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+            child: Text('АРХИВ ВЫПОЛНЕННЫХ ЗАДАЧ (${state.archivedTasks.length})', style: TextStyle(fontSize: 10, letterSpacing: 2, color: t.muted)),
+          ),
+          if (state.archivedTasks.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+              child: Text('Выполненных задач пока нет', style: TextStyle(fontSize: 13, color: t.muted)),
+            )
+          else
+            ...state.archivedTasks.map((task) => Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                  decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border, width: 0.6))),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(child: Text('✓ ${task.title}', style: TextStyle(fontSize: 13, color: t.text))),
+                      Text('${task.section} • ${task.completedAt ?? ''}', style: TextStyle(fontSize: 10, color: t.muted)),
+                    ],
+                  ),
+                )),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 10),
+            child: Text('АРХИВ ПРОШЕДШИХ СОБЫТИЙ (${pastEvents.length})', style: TextStyle(fontSize: 10, letterSpacing: 2, color: t.muted)),
+          ),
+          if (pastEvents.isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+              child: Text('Прошедших событий пока нет', style: TextStyle(fontSize: 13, color: t.muted)),
+            )
+          else
+            ...pastEvents.map((entry) => Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                  decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border, width: 0.6))),
+                  child: Row(
+mainAxisAlignment: MainAxisAlignment.spaceBetween,
+children: [
+Expanded(child: Text('• ${entry.value}', style: TextStyle(fontSize: 13, color: t.text))),
+Text(entry.key, style: TextStyle(fontSize: 11, color: t.muted)),
+],
+),
+)),
+],
+),
+);
+}
 }
