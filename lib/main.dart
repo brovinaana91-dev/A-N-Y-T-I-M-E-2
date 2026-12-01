@@ -1453,110 +1453,48 @@ class _GradesScreenState extends State<GradesScreen> {
                         );
                       }),
                     ),
-                  ],
-                ],
-          return Container(
-            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border, width: 0.8))),
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('${sec.toUpperCase()} (${secTasks.length})', style: TextStyle(fontSize: 11, letterSpacing: 2, fontWeight: FontWeight.bold, color: t.text)),
-                    if (s.taskSections.length > 1)
-                      InkWell(
-                        onTap: () {
-                          s.buzz();
-                          s.taskSections.remove(sec);
-                          s.save();
-                        },
-                        child: Icon(Icons.close, size: 15, color: t.muted),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                ...secTasks.map((task) => Container(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border, width: 0.6))),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          InkWell(
-                            onTap: () {
-                              s.buzz(true);
-                              task.completedAt = DateFormat('yyyy-MM-dd').format(DateTime.now());
-                              s.tasks.removeWhere((e) => e.id == task.id);
-                              s.archivedTasks.insert(0, task);
-                              s.save();
-                            },
-                            child: Container(
-                              width: 18,
-                              height: 18,
-                              margin: const EdgeInsets.only(top: 2, right: 12),
-                              decoration: BoxDecoration(
-                                border: Border.all(
-                                  color: task.priority == 1
-                                      ? const Color(0xFFB91C1C)
-                                      : (task.priority == 2 ? const Color(0xFFC9A978) : t.text),
-                                  width: 1.5,
-                                ),
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(task.title, style: TextStyle(fontSize: 14, color: t.text)),
-                                const SizedBox(height: 3),
-                                Text(
-                                  'P${task.priority}${task.dueDate != null ? ' • ${task.dueDate}' : ''}${task.remindTime != null ? ' ${task.remindTime}' : ''}',
-                                  style: TextStyle(fontSize: 10, letterSpacing: 1.2, color: t.accentColor),
-                                ),
-                                ...task.subtasks.map((st) => InkWell(
-                                      onTap: () {
-                                        s.buzz();
-                                        st.done = !st.done;
-                                        s.save();
-                                      },
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(top: 4),
-                                        child: Text(
-                                          '${st.done ? '☑' : '☐'} ${st.title}',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: t.muted,
-                                            decoration: st.done ? TextDecoration.lineThrough : null,
-                                          ),
-                                        ),
-                                      ),
-                                    )),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    )),
-                const SizedBox(height: 10),
-                InkWell(
-                  onTap: () => _addTaskInSectionDialog(sec),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Text(
-                      AppStrings.t(s.lang, 'add_task_in'),
-                      style: TextStyle(fontSize: 12, color: t.accentColor, fontWeight: FontWeight.w500),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        }),
-      ],
-    );
-  }
+],
+],
+),
+)),
+],
+);
+}
+Widget _periodBtn(String key, String label, LuxuryThemeData t, AppState s) {
+final active = _period == key;
+return Expanded(
+child: InkWell(
+onTap: () {
+s.buzz();
+setState(() => _period = key);
+},
+child: Container(
+padding: const EdgeInsets.symmetric(vertical: 12),
+alignment: Alignment.center,
+decoration: BoxDecoration(
+color: active ? t.accentColor : t.bg,
+border: Border(
+bottom: BorderSide(color: t.border, width: 0.8),
+right: BorderSide(color: t.border, width: 0.8),
+),
+),
+child: Text(
+label.toUpperCase(),
+style: TextStyle(fontSize: 10, letterSpacing: 1.4, color: active ? t.accentForeground : t.muted, fontWeight: FontWeight.w600),
+),
+),
+),
+);
+}
+Widget _statLine(String label, String val, LuxuryThemeData t) {
+return Row(
+mainAxisAlignment: MainAxisAlignment.spaceBetween,
+children: [
+Text(label, style: TextStyle(fontSize: 11, color: t.muted)),
+Text(val, style: TextStyle(fontFamily: 'Georgia', fontSize: 14, color: t.text, fontWeight: FontWeight.bold)),
+],
+);
+}
 }
 class CalendarScreen extends StatefulWidget {
   final AppState state;
