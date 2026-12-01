@@ -1608,7 +1608,21 @@ class _TasksScreenState extends State<TasksScreen> {
       ..sort((a, b) => a.priority.compareTo(b.priority));
     return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
       Padding(padding: const EdgeInsets.fromLTRB(20, 20, 20, 12), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text('МОИ ЗАДАЧИ', style: TextStyle(fontSize: 10, letterSpacing: 2, color: t.muted)), Text('${s.tasks.length} активных', style: TextStyle(color: t.accentColor, fontSize: 11))])),
-      SizedBox(height: 42, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 20), children: sections.map((sec) => Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(label: Text(sec), selected: _selectedSection == sec, onSelected: (_) => setState(() => _selectedSection = sec))).toList())),
+      SizedBox(
+        height: 42,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          children: sections.map((sec) => Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: ChoiceChip(
+              label: Text(sec),
+              selected: _selectedSection == sec,
+              onSelected: (_) => setState(() => _selectedSection = sec),
+            ),
+          )).toList(),
+        ),
+      ),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12), child: Row(children: [Expanded(child: OutlinedButton.icon(onPressed: _addSection, icon: const Icon(Icons.folder_outlined), label: const Text('Раздел'))), const SizedBox(width: 8), Expanded(child: ElevatedButton.icon(onPressed: _addTask, icon: const Icon(Icons.add), label: const Text('Задача')))])),
       if (visible.isEmpty) Padding(padding: const EdgeInsets.all(28), child: Center(child: Text('Здесь пока пусто. Добавь задачу — и начнём.', textAlign: TextAlign.center, style: TextStyle(fontFamily: 'Georgia', color: t.muted)))),
       ...visible.map((task) => Container(margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 5), padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: t.surface, border: Border.all(color: t.border, width: 0.8)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
