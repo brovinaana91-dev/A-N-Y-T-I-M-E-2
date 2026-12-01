@@ -161,6 +161,28 @@ class AppStrings {
 
   static String t(String lang, String key) => _data[lang]?[key] ?? key;
 }
+InputDecoration luxuryInputDecoration(
+  LuxuryThemeData t, {
+  required String hint,
+  IconData? icon,
+}) {
+  final border = OutlineInputBorder(
+    borderRadius: BorderRadius.circular(2),
+    borderSide: BorderSide(color: t.border, width: 0.8),
+  );
+  return InputDecoration(
+    hintText: hint,
+    hintStyle: TextStyle(color: t.muted, fontSize: 13),
+    prefixIcon: icon == null ? null : Icon(icon, size: 19, color: t.muted),
+    enabledBorder: border,
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(2),
+      borderSide: BorderSide(color: t.accentColor, width: 1.1),
+    ),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+  );
+}
+
 class MoodItem {
   String id;
   String type; // 'image' | 'quote'
@@ -341,30 +363,7 @@ class AppState extends ChangeNotifier {
   String lang = 'ru';
   bool hapticEnabled = true;
 
-  List<MoodItem> moodboard = [
-    MoodItem(
-      id: 'm1',
-      type: 'quote',
-      content: '«Элегантность — это отказ от всего лишнего».',
-      fontFamily: 'Georgia',
-      x: 16,
-      y: 18,
-      width: 210,
-      height: 76,
-      zIndex: 2,
-    ),
-    MoodItem(
-      id: 'm2',
-      type: 'quote',
-      content: 'PARISIAN CHIC • FOCUS & GRACE',
-      fontFamily: 'sans-serif',
-      x: 90,
-      y: 140,
-      width: 220,
-      height: 52,
-      zIndex: 1,
-    ),
-  ];
+  List<MoodItem> moodboard = [];
 
   List<LibraryDoc> library = [];
   Map<String, List<SubjectGradeItem>> gradePeriods = {
@@ -436,7 +435,10 @@ class AppState extends ChangeNotifier {
     accentType = AccentColorType.values[accentIndex.clamp(0, AccentColorType.values.length - 1)];
     lang = j['lang'] ?? 'ru';
     hapticEnabled = j['hapticEnabled'] ?? true;
-    moodboard = (j['moodboard'] as List? ?? []).map((e) => MoodItem.fromJson(e)).toList();
+    moodboard = (j['moodboard'] as List? ?? [])
+        .map((e) => MoodItem.fromJson(e))
+        .where((item) => !(item.id == 'm1' || item.id == 'm2'))
+        .toList();
     library = (j['library'] as List? ?? []).map((e) => LibraryDoc.fromJson(e)).toList();
     if (j['gradePeriods'] != null) {
       final gp = j['gradePeriods'] as Map<String, dynamic>;
@@ -781,7 +783,28 @@ class _HomeCoverScreenState extends State<HomeCoverScreen> {
                     border: Border.all(color: t.border, width: 0.8),
                   ),
                   child: Stack(
-                    children: sortedBoard.map((item) {
+                    children: [
+                      if (sortedBoard.isEmpty)
+                        Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.image_outlined, size: 30, color: t.muted.withValues(alpha: 0.65)),
+                              const SizedBox(height: 10),
+                              Text(
+                                s.lang == 'ru' ? 'Добавь фотографии для своего мудборда' : 'Add photos to your moodboard',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontFamily: 'Georgia',
+                                  fontStyle: FontStyle.italic,
+                                  fontSize: 14,
+                                  color: t.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ...sortedBoard.map((item) {
                       final isSel = item.id == _selectedId;
                       return Positioned(
                         left: item.x,
@@ -826,7 +849,8 @@ class _HomeCoverScreenState extends State<HomeCoverScreen> {
                           ),
                         ),
                       );
-                    }).toList(),
+                    }),
+                    ],
                   ),
                 ),
               ),
@@ -1060,9 +1084,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 decoration: InputDecoration(
                   hintText: AppStrings.t(s.lang, 'subject'),
                   hintStyle: TextStyle(color: t.muted, fontSize: 13),
-                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: t.border, width: 0.8)),
-                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: t.accentColor, width: 1)),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(2), borderSide: BorderSide(color: t.border, width: 0.8)),
+                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(2), borderSide: BorderSide(color: t.accentColor, width: 1)),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                 ),
               ),
               const SizedBox(height: 8),
@@ -1072,9 +1096,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 decoration: InputDecoration(
                   hintText: AppStrings.t(s.lang, 'book_title'),
                   hintStyle: TextStyle(color: t.muted, fontSize: 13),
-                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: t.border, width: 0.8)),
-                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: t.accentColor, width: 1)),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(2), borderSide: BorderSide(color: t.border, width: 0.8)),
+                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(2), borderSide: BorderSide(color: t.accentColor, width: 1)),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                 ),
               ),
               const SizedBox(height: 10),
@@ -1084,13 +1108,22 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     child: InkWell(
                       onTap: _pickFile,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 10),
-                        decoration: BoxDecoration(border: Border.all(color: t.border, width: 0.8)),
-                        child: Text(
+                        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+                        decoration: BoxDecoration(
+                          color: t.surface.withValues(alpha: 0.55),
+                          border: Border.all(color: t.border, width: 0.8),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.attach_file, size: 17, color: t.muted),
+                            const SizedBox(width: 8),
+                            Expanded(child: Text(
                           _pickedName.isEmpty ? AppStrings.t(s.lang, 'pick_pdf') : _pickedName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontSize: 11, color: _pickedName.isEmpty ? t.muted : t.accentColor),
+                        )),
+                          ],
                         ),
                       ),
                     ),
@@ -1113,14 +1146,31 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ),
         ),
         Divider(height: 0.8, thickness: 0.8, color: t.border),
-        ...s.library.map((doc) => InkWell(
-              onTap: () => _openDoc(doc),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border, width: 0.8))),
-                child: Row(
-                  children: [
-                    Expanded(
+        ...s.library.map((doc) => Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+              child: InkWell(
+                onTap: () => _openDoc(doc),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+                  decoration: BoxDecoration(
+                    color: t.surface.withValues(alpha: 0.55),
+                    border: Border.all(color: t.border, width: 0.8),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 42,
+                        height: 48,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(border: Border.all(color: t.border, width: 0.8)),
+                        child: Icon(
+                          doc.fileName.toLowerCase().endsWith('.pdf') ? Icons.picture_as_pdf_outlined : Icons.description_outlined,
+                          color: t.accentColor,
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -1146,7 +1196,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         s.save();
                       },
                     ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             )),
@@ -1344,13 +1395,17 @@ class _GradesScreenState extends State<GradesScreen> {
           ],
         ),
         Container(
-          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border, width: 0.8))),
+          margin: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+          decoration: BoxDecoration(
+            color: t.surface.withValues(alpha: 0.48),
+            border: Border.all(color: t.border, width: 0.8),
+          ),
           child: Row(
             children: [
               Expanded(
                 flex: 5,
                 child: Container(
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(border: Border(right: BorderSide(color: t.border, width: 0.8))),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1411,7 +1466,8 @@ class _GradesScreenState extends State<GradesScreen> {
         ),
         Divider(height: 0.8, thickness: 0.8, color: t.border),
         ...list.map((subj) => Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+              margin: const EdgeInsets.symmetric(horizontal: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
               decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border, width: 0.8))),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1711,6 +1767,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
               );
             }
             final dayNum = idx - leadingEmpty + 1;
+            if (dayNum > daysInMonth) {
+              return Container(
+                decoration: BoxDecoration(
+                  border: Border.all(color: t.border, width: 0.6),
+                ),
+              );
+            }
             final key = '${_focusedMonth.year}-${_focusedMonth.month.toString().padLeft(2, '0')}-${dayNum.toString().padLeft(2, '0')}';
             final colorVal = s.calDayColors[key];
             final hasEvents = (s.calEvents[key] ?? []).isNotEmpty;
