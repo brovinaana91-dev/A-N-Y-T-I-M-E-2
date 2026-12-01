@@ -25,17 +25,18 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Set up Android SDK 36
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36'
+          accept-android-sdk-licenses: true
+
       - name: Generate Android project files
         run: |
           cp lib/main.dart /tmp/main_backup.dart
           flutter create . --platforms=android
           cp /tmp/main_backup.dart lib/main.dart
           rm -rf test
-
-      - name: Install Android SDK 36
-        run: |
-          yes | sdkmanager --licenses
-          sdkmanager "platforms;android-36"
 
       - name: Set compileSdk to 36
         run: |
@@ -49,11 +50,12 @@ jobs:
 
           text = path.read_text()
           pattern = r"(?m)^(\s*)compileSdk\s*=\s*[^\n]+"
-          updated, count = re.subn(pattern, r"\\g<1>compileSdk = 36", text, count=1)
-
-          if count == 0:
-              pattern = r"(?m)^(\s*)compileSdkVersion\s+[^\n]+"
-              updated, count = re.subn(pattern, r"\\g<1>compileSdkVersion 36", text, count=1)
+          updated, count = re.subn(
+              pattern,
+              lambda match: match.group(1) + "compileSdk = 36",
+              text,
+              count=1
+          )
 
           if count == 0:
               raise SystemExit("Не найдена строка compileSdk в android/app/build.gradle.kts")
