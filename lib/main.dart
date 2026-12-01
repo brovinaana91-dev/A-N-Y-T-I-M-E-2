@@ -430,8 +430,10 @@ class AppState extends ChangeNotifier {
 
   void importFromJsonString(String raw, {bool silent = false}) {
     final j = jsonDecode(raw) as Map<String, dynamic>;
-    baseMode = BaseMode.values[j['baseMode'] ?? 0];
-    accentType = AccentColorType.values[j['accentType'] ?? 1];
+    final baseIndex = (j['baseMode'] as int?) ?? 0;
+    baseMode = BaseMode.values[baseIndex.clamp(0, BaseMode.values.length - 1)];
+    final accentIndex = (j['accentType'] as int?) ?? 1;
+    accentType = AccentColorType.values[accentIndex.clamp(0, AccentColorType.values.length - 1)];
     lang = j['lang'] ?? 'ru';
     hapticEnabled = j['hapticEnabled'] ?? true;
     moodboard = (j['moodboard'] as List? ?? []).map((e) => MoodItem.fromJson(e)).toList();
@@ -791,8 +793,8 @@ class _HomeCoverScreenState extends State<HomeCoverScreen> {
                           },
                           onPanUpdate: (d) {
                             setState(() {
-                              item.x = (item.x + d.delta.dx).clamp(0.0, 260.0);
-                              item.y = (item.y + d.delta.dy).clamp(0.0, 250.0);
+                              item.x = (item.x + d.delta.dx).clamp(0.0, 260.0).toDouble();
+                              item.y = (item.y + d.delta.dy).clamp(0.0, 250.0).toDouble();
                             });
                           },
                           onPanEnd: (_) => s.save(),
@@ -840,7 +842,7 @@ class _HomeCoverScreenState extends State<HomeCoverScreen> {
                           Text('W:', style: TextStyle(fontSize: 11, color: t.muted)),
                           Expanded(
                             child: Slider(
-                              value: selectedItem.width.clamp(60, 280),
+                              value: selectedItem.width.clamp(60, 280).toDouble(),
                               min: 60,
                               max: 280,
                               activeColor: t.accentColor,
@@ -851,7 +853,7 @@ class _HomeCoverScreenState extends State<HomeCoverScreen> {
                           Text('H:', style: TextStyle(fontSize: 11, color: t.muted)),
                           Expanded(
                             child: Slider(
-                              value: selectedItem.height.clamp(40, 260),
+                              value: selectedItem.height.clamp(40, 260).toDouble(),
                               min: 40,
                               max: 260,
                               activeColor: t.accentColor,
@@ -871,7 +873,7 @@ class _HomeCoverScreenState extends State<HomeCoverScreen> {
                           }, t),
                           _miniBtn('Назад', () {
                             s.buzz();
-                            setState(() => selectedItem!.zIndex = (selectedItem!.zIndex - 1).clamp(1, 99));
+                            setState(() => selectedItem!.zIndex = (selectedItem!.zIndex - 1).clamp(1, 99).toInt());
                             s.save();
                           }, t),
                           _miniBtn('Удалить', () {
@@ -1225,7 +1227,7 @@ class _GradesScreenState extends State<GradesScreen> {
     final name = _subjCtrl.text.trim();
     if (name.isEmpty) return;
     s.buzz();
-    s.gradePeriods[_period]!.add(
+    s.gradePeriods.putIfAbsent(_period, () => []).add(
       SubjectGradeItem(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         name: name,
@@ -1313,7 +1315,7 @@ class _GradesScreenState extends State<GradesScreen> {
   Widget build(BuildContext context) {
     final s = widget.state;
     final t = s.theme;
-    final list = s.gradePeriods[_period]!;
+    final list = s.gradePeriods.putIfAbsent(_period, () => []);
 
     int totalW = 0;
     int weightedSum = 0;
@@ -1524,7 +1526,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final daysInMonth = DateUtils.getDaysInMonth(_focusedMonth.year, _focusedMonth.month);
     final firstWeekday = DateTime(_focusedMonth.year, _focusedMonth.month, 1).weekday; // 1..7
     final leadingEmpty = firstWeekday - 1;
-    final totalCells = leadingEmpty + daysInMonth;
+    final totalCells = ((leadingEmpty + daysInMonth + 6) ~/ 7) * 7;
     final dayEvents = s.calEvents[_selectedDay] ?? [];
 
     return ListView(
