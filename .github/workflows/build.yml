@@ -1,4 +1,4 @@
-name: Build ANYTIME AP
+name: Build ANYTIME APK
 
 on:
   push:
