@@ -1498,6 +1498,132 @@ Text(val, style: TextStyle(fontFamily: 'Georgia', fontSize: 14, color: t.text, f
 );
 }
 }
+
+class TasksScreen extends StatefulWidget {
+  final AppState state;
+  const TasksScreen({super.key, required this.state});
+  @override
+  State<TasksScreen> createState() => _TasksScreenState();
+}
+
+class _TasksScreenState extends State<TasksScreen> {
+  String _selectedSection = 'Все';
+
+  Future<void> _addSection() async {
+    final t = widget.state.theme;
+    final controller = TextEditingController();
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: t.bg,
+        title: Text('Новый раздел', style: TextStyle(color: t.text, fontFamily: 'Georgia')),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          style: TextStyle(color: t.text),
+          decoration: InputDecoration(hintText: 'Название раздела', hintStyle: TextStyle(color: t.muted)),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
+          TextButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('Создать')),
+        ],
+      ),
+    );
+    if (result != null && result.isNotEmpty && !widget.state.taskSections.contains(result)) {
+      widget.state.taskSections.add(result);
+      widget.state.buzz();
+      await widget.state.save();
+      if (mounted) setState(() => _selectedSection = result);
+    }
+  }
+
+  Future<void> _addTask() async {
+    final s = widget.state;
+    final t = s.theme;
+    final titleCtrl = TextEditingController();
+    String section = _selectedSection == 'Все' ? (s.taskSections.isNotEmpty ? s.taskSections.first : 'Повседневные') : _selectedSection;
+    int priority = 3;
+    DateTime? due;
+    String? remindTime;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          backgroundColor: t.bg,
+          title: Text('Новая задача', style: TextStyle(fontFamily: 'Georgia', color: t.text)),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              TextField(controller: titleCtrl, autofocus: true, style: TextStyle(color: t.text), decoration: InputDecoration(hintText: 'Что нужно сделать?', hintStyle: TextStyle(color: t.muted))),
+              const SizedBox(height: 12),
+              DropdownButton<String>(value: section, isExpanded: true, dropdownColor: t.bg, items: s.taskSections.map((e) => DropdownMenuItem(value: e, child: Text(e, style: TextStyle(color: t.text)))).toList(), onChanged: (v) { if (v != null) setD(() => section = v); }),
+              const SizedBox(height: 10),
+              Text('Приоритет', style: TextStyle(color: t.muted, fontSize: 12)),
+              Wrap(spacing: 8, children: [1,2,3,4].map((p) => ChoiceChip(label: Text('P$p'), selected: priority == p, onSelected: (_) => setD(() => priority = p))).toList()),
+              const SizedBox(height: 10),
+              TextButton.icon(icon: Icon(Icons.calendar_today, color: t.accentColor), label: Text(due == null ? 'Добавить срок' : DateFormat('dd.MM.yyyy').format(due!), style: TextStyle(color: t.text)), onPressed: () async { final d = await showDatePicker(context: ctx, initialDate: due ?? DateTime.now(), firstDate: DateTime(2020), lastDate: DateTime(2100)); if (d != null) setD(() => due = d); }),
+              TextButton.icon(icon: Icon(Icons.alarm, color: t.accentColor), label: Text(remindTime ?? 'Добавить время', style: TextStyle(color: t.text)), onPressed: () async { final time = await showTimePicker(context: ctx, initialTime: TimeOfDay.now()); if (time != null) setD(() => remindTime = time.format(ctx)); }),
+            ]),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')), TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Добавить'))],
+        ),
+      ),
+    );
+    if (ok == true && titleCtrl.text.trim().isNotEmpty) {
+      s.tasks.add(TodoTaskItem(id: DateTime.now().millisecondsSinceEpoch.toString(), section: section, title: titleCtrl.text.trim(), priority: priority, dueDate: due == null ? null : DateFormat('yyyy-MM-dd').format(due!), remindTime: remindTime));
+      s.buzz(true);
+      await s.save();
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _addSubtask(TodoTaskItem task) async {
+    final t = widget.state.theme;
+    final ctrl = TextEditingController();
+    final value = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(backgroundColor: t.bg, title: Text('Подзадача', style: TextStyle(color: t.text)), content: TextField(controller: ctrl, autofocus: true, style: TextStyle(color: t.text), decoration: InputDecoration(hintText: 'Название', hintStyle: TextStyle(color: t.muted))), actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')), TextButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: const Text('Добавить'))]));
+    if (value != null && value.isNotEmpty) { task.subtasks.add(SubTaskItem(value)); await widget.state.save(); if (mounted) setState(() {}); }
+  }
+
+  void _complete(TodoTaskItem task, bool done) {
+    final s = widget.state;
+    if (done) {
+      task.completedAt = DateFormat('yyyy-MM-dd').format(DateTime.now());
+      s.tasks.remove(task);
+      s.archivedTasks.insert(0, task);
+    } else {
+      task.completedAt = null;
+      s.archivedTasks.remove(task);
+      s.tasks.add(task);
+    }
+    s.buzz();
+    s.save();
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.state;
+    final t = s.theme;
+    final sections = ['Все', ...s.taskSections];
+    final visible = s.tasks.where((task) => _selectedSection == 'Все' || task.section == _selectedSection).toList()
+      ..sort((a, b) => a.priority.compareTo(b.priority));
+    return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+      Padding(padding: const EdgeInsets.fromLTRB(20, 20, 20, 12), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text('МОИ ЗАДАЧИ', style: TextStyle(fontSize: 10, letterSpacing: 2, color: t.muted)), Text('${s.tasks.length} активных', style: TextStyle(color: t.accentColor, fontSize: 11))])),
+      SizedBox(height: 42, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 20), children: sections.map((sec) => Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(label: Text(sec), selected: _selectedSection == sec, onSelected: (_) => setState(() => _selectedSection = sec))).toList())),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12), child: Row(children: [Expanded(child: OutlinedButton.icon(onPressed: _addSection, icon: const Icon(Icons.folder_outlined), label: const Text('Раздел'))), const SizedBox(width: 8), Expanded(child: ElevatedButton.icon(onPressed: _addTask, icon: const Icon(Icons.add), label: const Text('Задача')))])),
+      if (visible.isEmpty) Padding(padding: const EdgeInsets.all(28), child: Center(child: Text('Здесь пока пусто. Добавь задачу — и начнём.', textAlign: TextAlign.center, style: TextStyle(fontFamily: 'Georgia', color: t.muted)))),
+      ...visible.map((task) => Container(margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 5), padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: t.surface, border: Border.all(color: t.border, width: 0.8)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [Checkbox(value: false, onChanged: (v) { if (v == true) _complete(task, true); }, activeColor: t.accentColor), Expanded(child: Text(task.title, style: TextStyle(color: t.text, fontSize: 14))), Text('P${task.priority}', style: TextStyle(color: t.accentColor, fontWeight: FontWeight.bold))]),
+        Padding(padding: const EdgeInsets.only(left: 44), child: Text(task.section + (task.dueDate == null ? '' : ' • ${task.dueDate}') + (task.remindTime == null ? '' : ' • ${task.remindTime}'), style: TextStyle(color: t.muted, fontSize: 11))),
+        if (task.subtasks.isNotEmpty) ...task.subtasks.map((sub) => Padding(padding: const EdgeInsets.only(left: 42), child: CheckboxListTile(dense: true, contentPadding: EdgeInsets.zero, title: Text(sub.title, style: TextStyle(color: t.text, fontSize: 12)), value: sub.done, onChanged: (v) { sub.done = v ?? false; s.save(); setState(() {}); }))),
+        Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: () => _addSubtask(task), icon: const Icon(Icons.add, size: 16), label: const Text('Подзадача'))),
+      ]))),
+      const Divider(),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8), child: Text('ВЫПОЛНЕНО: ${s.archivedTasks.length}', style: TextStyle(fontSize: 10, letterSpacing: 2, color: t.muted))),
+      ...s.archivedTasks.take(8).map((task) => ListTile(dense: true, leading: Icon(Icons.check_circle_outline, color: t.accentColor), title: Text(task.title, style: TextStyle(color: t.muted)), subtitle: Text(task.section, style: TextStyle(color: t.muted, fontSize: 11)), trailing: IconButton(icon: Icon(Icons.undo, color: t.muted), onPressed: () => _complete(task, false)))),
+    ]);
+  }
+}
+
 class CalendarScreen extends StatefulWidget {
   final AppState state;
   const CalendarScreen({super.key, required this.state});
