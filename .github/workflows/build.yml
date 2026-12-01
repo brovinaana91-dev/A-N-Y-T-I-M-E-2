@@ -25,13 +25,42 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Generate Android project files safely
+      - name: Generate Android project files
         run: |
           cp lib/main.dart /tmp/main_backup.dart
           flutter create . --platforms=android
           cp /tmp/main_backup.dart lib/main.dart
           rm -rf test
-          printf "\nandroid {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n}\n" >> android/app/build.gradle.kts
+
+      - name: Install Android SDK 36
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platforms;android-36"
+
+      - name: Set compileSdk to 36
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path("android/app/build.gradle.kts")
+          if not path.exists():
+              raise SystemExit("Не найден android/app/build.gradle.kts")
+
+          text = path.read_text()
+          pattern = r"(?m)^(\s*)compileSdk\s*=\s*[^\n]+"
+          updated, count = re.subn(pattern, r"\\g<1>compileSdk = 36", text, count=1)
+
+          if count == 0:
+              pattern = r"(?m)^(\s*)compileSdkVersion\s+[^\n]+"
+              updated, count = re.subn(pattern, r"\\g<1>compileSdkVersion 36", text, count=1)
+
+          if count == 0:
+              raise SystemExit("Не найдена строка compileSdk в android/app/build.gradle.kts")
+
+          path.write_text(updated)
+          print("compileSdk установлен на 36")
+          PY
 
       - name: Install dependencies
         run: flutter pub get
